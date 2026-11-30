@@ -1,8 +1,8 @@
 # VoltWise — Project Specification
 
-> **Version:** 1.0
+> **Version:** 1.1
 > **Created:** 2026-11-28
-> **Last Updated:** 2026-11-28
+> **Last Updated:** 2026-12-01
 > **Status:** 🟢 Local prototype implemented; MySQL and hardware validation pending
 >
 > Living document — the AI agent updates **Codebase Inventory**, **Decision Log**, and **Current Focus**
@@ -32,6 +32,8 @@ VoltWise is an appliance-level electricity monitoring platform with the motto **
 
 The platform supports domestic users monitoring individual appliances, enterprise users monitoring multiple rooms or buildings and managing consumption limits, and system administrators managing users and active hardware connections. Flask provides REST APIs, authentication, role routing, live hardware polling, and data aggregation, while MySQL stores users, appliances, and energy readings.
 
+The System Administrator dashboard is a professional, responsive React.js interface with a left sidebar, top header, dashboard cards, charts, alerts, and a device-status table. It focuses on the administrator dashboard layout and uses clearly identified demonstration data while the Flask and hardware integrations are unavailable. The interface must support the one ESP32/PZEM-004T appliance currently measured and be structured so additional devices can be added later.
+
 ### Problem Statement
 
 Traditional whole-home meters show aggregate consumption but make it difficult to determine which appliances consume energy, when wastage occurs, or whether usage exceeds an intended limit. VoltWise solves this by linking a named appliance to a local hardware device and presenting real-time readings and consumption history in a role-specific dashboard.
@@ -41,6 +43,8 @@ Traditional whole-home meters show aggregate consumption but make it difficult t
 - **Domestic users:** monitor one or more appliances, connect or disconnect hardware by IP address, view live readings, review consumption summaries, and select appliances in a speedometer gauge.
 - **Enterprise users:** monitor multiple rooms or buildings, set consumption limits, and review over-usage alerts.
 - **System administrators:** manage Domestic and Enterprise accounts, view active hardware connections, and control system settings.
+
+Updated branding uses a golden-yellow lightning bolt and matching hexagonal border (`#FFD600`) on a Dark Espresso (`#2B2118`) background. The logo text uses Warm Beige (`#D8B98A`) and the tagline is **SMART ENERGY MANAGEMENT**; the descriptor is **Know where every watt goes.**
 
 ### Current Operational Reality (as of 2026-11-28)
 
@@ -59,6 +63,13 @@ The local React/Flask prototype includes authentication, role-specific dashboard
 - [ ] The Domestic dashboard shows Today, Weekly, Monthly, and Total energy summaries plus one interactive appliance speedometer gauge.
 - [ ] Enterprise users can view rooms/buildings, set consumption limits, and see over-usage alerts.
 - [ ] System administrators can manage Domestic and Enterprise users, view active connections, and update system settings.
+- [ ] The System Administrator dashboard renders responsively with the Dashboard, Device, and Logout sidebar navigation.
+- [ ] The administrator overview displays only Total Energy Today, Estimated Bill This Month, and Current Power cards.
+- [ ] The administrator dashboard includes an energy trend chart with 1 Day, 1 Week, 1 Month, and 1 Year ranges and excludes Power Factor.
+- [ ] Recent alerts and device status are displayed; the device table contains only Device ID, Status, and Last Seen, with no IP address column or IP address text.
+- [ ] The dashboard includes Top Consumers horizontal bars and excludes every Monthly Overview, monthly donut, and monthly usage component.
+- [ ] The React application uses a separate API service and environment-configured backend URL, with clearly labeled demonstration data before the API is connected.
+- [ ] Flask remains responsible for receiving ESP32 readings and persisting them to MySQL; the dashboard does not assume that React is hosted on the ESP32.
 - [ ] MySQL contains complete tables for users, appliances, and energy readings; `database.sql` can initialise a clean database.
 - [ ] The React and Flask applications start using their dependency manifests and documented setup instructions.
 
@@ -71,6 +82,10 @@ The local React/Flask prototype includes authentication, role-specific dashboard
 - **Budget:** Not specified.
 - **Compliance:** No regulated data or compliance framework is specified for v1.
 - **Non-negotiables:** Responsive web UI; React frontend; Flask REST backend; MySQL database; local Arduino/ESP32 Wi-Fi connectivity; strict zero-reset behavior when hardware is disconnected or unreachable.
+- **Administrator dashboard palette:** Dark Espresso `#2B2118`, Mocha Brown `#59402B`, Caramel Brown `#89613A`, Golden Sand `#B58B56`, Warm Beige `#D8B98A`, and Ice Blue `#F3E8D3`; do not use a dark page background.
+- **Dashboard exclusions:** No Power Factor, IP Address column or IP address display, Monthly Overview section, monthly consumption donut chart, or monthly usage card.
+- **Hardware scope:** The dashboard supports one ESP32/PZEM-004T appliance now and must use device-oriented models/components that can scale to multiple devices.
+- **Networking:** The ESP32 access point is `EnergyMeter` at `192.168.4.1`, but this address must not be hardcoded in React; the frontend is separate from firmware and uses a configurable backend API URL.
 
 ---
 
@@ -114,6 +129,9 @@ The local React/Flask prototype includes authentication, role-specific dashboard
 - **TDD:** Write focused tests before implementation and target at least 80% coverage on authentication, hardware polling, and aggregation logic.
 - **Secure configuration:** Database credentials and application secrets belong in environment variables, never in source control.
 - **Responsive and accessible:** Use semantic controls, keyboard operability, clear status text, and layouts that work on desktop and mobile.
+- **Separated frontend/backend:** Keep React views and API calls separate from Flask routes, and place API base configuration in an environment file.
+- **Demonstration-first data:** When live APIs are unavailable, render realistic, explicitly labeled sample data; never present mock values as live hardware readings.
+- **Future multi-device support:** Dashboard data models and reusable components must identify devices by stable IDs and support a future device collection rather than being hardcoded to one appliance.
 
 ---
 
@@ -121,7 +139,7 @@ The local React/Flask prototype includes authentication, role-specific dashboard
 
 | File | Role | Status | Last Updated |
 |---|---|---|---|
-| `AGENT_MD/spec.md` | Living project specification | ✅ Active | 2026-11-28 |
+| `AGENT_MD/spec.md` | Living project specification | ✅ Active | 2026-12-01 |
 | `AGENT_MD/plan/rules.md` | AI agent authoring conventions | ✅ Active | 2026-11-28 |
 | `frontend/` | React landing page and role authentication UI | ✅ Active | 2026-11-28 |
 | `backend/app.py` | Flask API, SQLite/MySQL data layer, sessions, and role guards | ✅ Active | 2026-11-28 |
@@ -139,7 +157,7 @@ The local React/Flask prototype includes authentication, role-specific dashboard
 | 3 | Domestic Live Hardware Dashboard | ✅ | P0 | Per-appliance IP map, automatic connection, status cards, polling, strict zero-reset behavior |
 | 4 | Consumption Analytics & Gauge | ✅ | P0 | Calendar summaries, cumulative meter semantics, one selector and gauge |
 | 5 | Enterprise Dashboard | ✅ | P1 | Organization-scoped locations, limits, and alerts |
-| 6 | System Admin Dashboard | ✅ | P1 | User enable/disable, active hardware view, persisted settings |
+| 6 | System Admin Dashboard | 🔄 | P1 | Responsive administrator layout, overview cards, trend chart, alerts, device table, top consumers, user/settings management |
 | 7 | Database, Setup & Delivery | 🔄 | P0 | SQLite and setup guide verified; MySQL schema runtime validation pending |
 
 ---
@@ -171,6 +189,7 @@ The local React/Flask prototype includes authentication, role-specific dashboard
 | 2026-11-28 | Use React.js for the frontend | Supports modular responsive views and interactive gauge components | Server-rendered pages |
 | 2026-11-28 | Use Flask for the backend | Provides REST APIs and live hardware access with a lightweight Python stack | FastAPI, Django |
 | 2026-11-28 | Use MySQL | Explicit project requirement for relational storage and `database.sql` delivery | PostgreSQL |
+| 2026-12-01 | Specify a dedicated responsive System Administrator dashboard | Establishes the presentation, data, navigation, branding, and networking requirements for the implementation | Direct reuse of Domestic or Enterprise dashboard layouts |
 
 ---
 
@@ -324,10 +343,22 @@ Let Enterprise users monitor multiple rooms or buildings and control usage limit
 
 ## Goal
 
-Give System Admin users account, hardware, and system visibility.
+Give System Admin users account, hardware, energy, and system visibility through a responsive dashboard that is ready for live Flask/MySQL data but remains usable with clearly identified demonstration data.
 
 ## Tasks
 
+- [ ] Build a left sidebar containing Dashboard, Device, and Logout controls.
+- [ ] Build a top header and responsive dashboard content using the approved VoltWise colour palette.
+- [ ] Create reusable cards for Total Energy Today (kWh), Estimated Bill This Month (INR), and Current Power (W).
+- [ ] Create a reusable line chart for energy consumption with 1 Day, 1 Week, 1 Month, and 1 Year selectors and kWh labels.
+- [ ] Create a Recent Alerts panel for critical high voltage, high voltage, device offline, and system returned to normal states.
+- [ ] Create a Device Status table with only Device ID, Status (`Online` / `Offline`), and Last Seen columns.
+- [ ] Create Top Consumers horizontal bars using sample rooms or appliances and their percentage or kWh consumption.
+- [ ] Keep an explicit demonstration-data state until Flask API integration is active.
+- [ ] Put the Flask API base URL in environment configuration and keep endpoint calls in a separate frontend API service module.
+- [ ] Keep device data in stable-ID-oriented reusable structures so one ESP32/PZEM-004T device can expand to multiple devices.
+- [ ] Do not add Power Factor, IP address data, Monthly Overview, monthly donut charts, or monthly usage cards.
+- [ ] Apply the VoltWise logo colors and description consistently: yellow `#FFD600` bolt and hexagon, Dark Espresso `#2B2118` background, Warm Beige `#D8B98A` text, and `SMART ENERGY MANAGEMENT` tagline.
 - [ ] Add user management for Domestic and Enterprise accounts.
 - [ ] Add a view for active hardware connections.
 - [ ] Add system settings controls.
@@ -335,6 +366,17 @@ Give System Admin users account, hardware, and system visibility.
 
 ## Acceptance Criteria
 
+- [ ] The dashboard is readable and responsive on desktop and mobile without a dark page background.
+- [ ] The sidebar and header are present and navigation elements work.
+- [ ] The overview contains exactly three required cards and no Power Factor metric.
+- [ ] The trend chart changes its selected time range and is clearly labelled in kWh.
+- [ ] Recent alerts are visible and use clear status indicators.
+- [ ] The device table contains exactly Device ID, Status, and Last Seen; no IP address appears in the dashboard.
+- [ ] Top Consumers uses horizontal bars and shows the consumer name plus percentage or kWh.
+- [ ] No Monthly Overview section, monthly donut chart, or monthly usage card is rendered.
+- [ ] Mock values are visibly identified as demonstration data and are not presented as live readings.
+- [ ] API calls use the environment-configured backend URL rather than a hardcoded ESP32 address.
+- [ ] The implementation does not host the React frontend on the ESP32 and does not assume direct browser access to ESP32 endpoints.
 - [ ] An administrator can list and manage Domestic and Enterprise users.
 - [ ] The active hardware view shows connection state and linked devices.
 - [ ] Administrative settings persist through Flask and MySQL.
