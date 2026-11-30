@@ -1,8 +1,8 @@
 # VoltWise — Current State Report
 
-**Date:** 2026-11-28
+**Date:** 2026-12-01
 **Prepared for:** Project implementation review
-**Scope:** PLAN-000 through PLAN-004 implementation status
+**Scope:** PLAN-000 through PLAN-007 planning and implementation status
 
 ---
 
@@ -24,6 +24,17 @@
 -->
 
 ---
+
+## Update — 2026-12-01 [PLAN-005, PLAN-006, PLAN-007]
+
+- Added dedicated forward-looking plans for Enterprise/System Admin completion, the System Admin dashboard, and database/setup/delivery verification.
+- Added matching planning reports `REPORT-005`, `REPORT-006`, and `REPORT-007`.
+- Consolidated the plan/report updates into the outer repository root, documented the project layout in `README.md`, and removed the nested duplicate `AGENT_MD_v1` after verifying all 31 files matched.
+- Copied the nested local `voltwise.db` file to the outer root after verifying it was the only missing project data file; the outer README retains the updated canonical structure.
+- The nested `Smart-Energy-Monitoring-System` Git submodule remains; the outer folder is the canonical project root.
+- PLAN-005, PLAN-006, and PLAN-007 remain in **Draft** status; no production code or database schema/dependency files changed in this planning update.
+- The existing runnable prototype and prior test evidence remain unchanged: 17 backend tests, 8 frontend tests, and the frontend production build.
+- MySQL schema execution and physical ESP32 firmware validation remain unverified.
 
 ## Update — 2026-11-28 [PLAN-002, PLAN-003, PLAN-004]
 

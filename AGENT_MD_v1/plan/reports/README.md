@@ -11,4 +11,8 @@ See `AGENT_MD/plan/rules.md` for the report template and naming conventions.
 | Report | Plan | Status |
 |--------|------|--------|
 | `REPORT-000_template.md` | — | Template — do not rename or delete |
+| `REPORT-004_enterprise_admin_dashboards.md` | PLAN-004 | In-Progress |
+| `REPORT-005_enterprise_system_admin_dashboards.md` | PLAN-005 | Planning complete |
+| `REPORT-006_system_admin_dashboard.md` | PLAN-006 | Planning complete |
+| `REPORT-007_database_setup_delivery.md` | PLAN-007 | Planning complete |
 | | | _Add new rows above this line_ |
