@@ -1,0 +1,136 @@
+:root {
+  font-family: Inter, "Segoe UI", sans-serif;
+  color: #2B2118;
+  background: #F3E8D3;
+  font-synthesis: none;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { width: 100%; height: 100%; overflow: hidden; }
+body { margin: 0; min-width: 320px; background: #F3E8D3; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+
+.nav { height: 72px; max-width: none; margin: 0; padding: 0 max(24px, calc((100vw - 1180px) / 2)); display: flex; align-items: center; justify-content: space-between; background: #2B2118; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 18px; color: #FFD600; }
+.brand > span:not(.brand-mark) { color: #FFD600; }
+.brand-mark { width: 38px; height: 38px; display: block; flex: 0 0 auto; }
+.nav-actions { display: flex; align-items: center; gap: 10px; }
+
+.primary-button { border: 0; border-radius: 8px; background: #FFD600; color: #2B2118; font-weight: 800; padding: 10px 16px; font-size: 13px; box-shadow: 0 8px 22px rgba(255, 214, 0, .18); }
+.primary-button:disabled { opacity: .65; }
+.text-button { border: 0; background: transparent; color: #FFD600; font-size: 13px; }
+.nav-button { padding: 10px; }
+.full { width: 100%; margin-top: 8px; }
+
+.hero { max-width: 1180px; height: calc(100vh - 72px); margin: 0 auto; padding: 24px 24px 40px; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 48px; }
+.eyebrow { text-transform: uppercase; letter-spacing: .14em; color: #89613A; font-size: 11px; font-weight: 800; }
+.hero h1 { margin: 10px 0 18px; color: #2B2118; font-size: clamp(42px, 5.5vw, 68px); line-height: .98; letter-spacing: -.04em; }
+.hero h1 span { color: #B58B56; }
+.hero-description { max-width: 520px; color: #59402B; font-size: 15px; line-height: 1.55; }
+.hero-button { margin-top: 12px; padding: 12px 18px; }
+
+.flow-card { min-height: 210px; padding: 24px; border: 1px solid #D8B98A; border-radius: 18px; background: #D8B98A; box-shadow: 0 18px 45px rgba(43, 33, 24, .12); display: grid; grid-template-columns: 1fr 24px 1fr 24px 1fr 24px 1fr; align-items: center; }
+.flow-node { min-width: 88px; text-align: center; }
+.flow-node strong { display: grid; place-items: center; width: 40px; height: 40px; margin: 0 auto 10px; border-radius: 50%; background: #FFD600; color: #2B2118; border: 2px solid #2B2118; font-size: 12px; }
+.flow-node span { color: #59402B; font-size: 11px; }
+.flow-line { height: 2px; background: #89613A; }
+
+.modal-backdrop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: rgba(43, 33, 24, .52); backdrop-filter: blur(8px); }
+.auth-modal { position: relative; width: min(400px, 100%); max-height: calc(100vh - 40px); overflow: auto; border: 1px solid #D8B98A; border-radius: 16px; background: #F3E8D3; padding: 28px; box-shadow: 0 24px 70px rgba(43, 33, 24, .28); }
+.auth-modal h2 { margin: 8px 0 20px; color: #2B2118; font-size: 28px; }
+.auth-modal form { display: grid; gap: 14px; }
+.auth-modal label { display: grid; gap: 6px; color: #59402B; font-size: 12px; }
+.auth-modal input, .auth-modal select { width: 100%; border: 1px solid #B58B56; border-radius: 8px; background: #FFFDF7; color: #2B2118; padding: 10px; outline: none; font-size: 13px; }
+.auth-modal input::placeholder { color: #89613A; }
+.auth-modal input:focus, .auth-modal select:focus { border-color: #89613A; }
+.modal-close { position: absolute; right: 14px; top: 12px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: #D8B98A; color: #2B2118; font-size: 20px; }
+.auth-modal .text-button { width: 100%; margin-top: 14px; }
+.form-error { margin: 0; color: #A45E5E; font-size: 12px; }
+
+.dashboard { width: 100%; height: 100vh; overflow-y: auto; }
+.dashboard-nav { border-bottom: 1px solid #59402B; }
+.dashboard-content { max-width: 1180px; margin: 0 auto; padding: 24px; }
+.dashboard-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 20px; }
+.dashboard-heading h1 { margin: 3px 0 0; color: #2B2118; font-size: clamp(24px, 3vw, 34px); }
+.dashboard-heading .eyebrow { margin: 0; }
+.connection-pill { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #B58B56; border-radius: 999px; padding: 8px 12px; color: #59402B; background: #D8B98A; font-size: 12px; font-weight: 700; }
+.connection-pill i { width: 8px; height: 8px; border-radius: 50%; background: #89613A; }
+.connection-pill.is-connected i { background: #3F7D45; }
+.compact-form label, .settings-form label { display: grid; gap: 6px; color: #59402B; font-size: 11px; font-weight: 700; }
+.add-appliance-form { display: flex; align-items: end; gap: 10px; padding: 14px; border: 1px solid #D8B98A; border-radius: 12px; background: #FFF9ED; }
+.add-appliance-form label { display: grid; flex: 1; gap: 6px; color: #59402B; font-size: 11px; font-weight: 700; }
+.add-appliance-form input, .compact-form input, .compact-form select, .settings-form input { min-width: 0; width: 100%; height: 38px; border: 1px solid #D8B98A; border-radius: 7px; background: #FFFDF7; color: #2B2118; padding: 8px 10px; outline: none; font-size: 12px; }
+.add-appliance-form input:focus, .compact-form input:focus, .compact-form select:focus, .settings-form input:focus { border-color: #89613A; }
+.secondary-button { min-height: 38px; border: 1px solid #89613A; border-radius: 8px; padding: 9px 13px; background: transparent; color: #59402B; font-size: 12px; font-weight: 700; }
+.secondary-button:hover { background: #D8B98A; }
+.reading-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0 20px; }
+.reading-card, .summary-card, .gauge-card, .panel-card, .compact-form, .building-card { border: 1px solid #D8B98A; border-radius: 12px; background: #FFF9ED; }
+.reading-card { min-height: 88px; padding: 15px; display: grid; gap: 8px; }
+.reading-card > span, .summary-card > span { color: #89613A; font-size: 11px; font-weight: 700; }
+.reading-card strong, .summary-card strong { color: #2B2118; font-size: 23px; }
+.reading-card small, .summary-card small { color: #89613A; font-size: 11px; }
+.analytics-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, .75fr); gap: 16px; }
+.analytics-layout h2, .enterprise-overview h2, .panel-card h2, .compact-form h2 { margin: 0 0 12px; color: #2B2118; font-size: 16px; }
+.summary-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.summary-card { min-height: 76px; padding: 12px; display: grid; gap: 7px; }
+.summary-card strong { font-size: 18px; }
+.gauge-card { padding: 14px; display: grid; align-content: start; gap: 8px; }
+.gauge-wrap { display: grid; justify-items: center; gap: 1px; }
+.speedometer { width: min(100%, 230px); overflow: visible; }
+.gauge-track, .gauge-fill { fill: none; stroke-width: 12; stroke-linecap: round; }
+.gauge-track { stroke: #D8B98A; }
+.gauge-fill { stroke: #B58B56; }
+.gauge-needle { stroke: #2B2118; stroke-width: 3; stroke-linecap: round; }
+.gauge-hub { fill: #FFD600; stroke: #2B2118; stroke-width: 2; }
+.gauge-label { fill: #59402B; font-size: 10px; }
+.gauge-wrap > strong { color: #2B2118; font-size: 19px; }
+.muted-copy { color: #89613A; font-size: 12px; }
+.dashboard-error { color: #9B3737; font-size: 12px; }
+.dashboard-notice { color: #3F7D45; font-size: 12px; }
+.appliance-status-list { display: grid; gap: 8px; margin: 16px 0; }
+.appliance-status-list h2 { margin: 0 0 2px; color: #2B2118; font-size: 16px; }
+.appliance-status-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; border: 1px solid #D8B98A; border-radius: 10px; padding: 8px 12px; background: #FFF9ED; color: #2B2118; text-align: left; font-size: 12px; }
+.appliance-status-card:hover, .appliance-status-card.is-selected { border-color: #89613A; background: #F3E8D3; }
+.enterprise-forms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.compact-form { padding: 14px; display: grid; align-content: start; gap: 9px; }
+.compact-form h2 { margin-bottom: 0; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.enterprise-overview { margin-top: 20px; }
+.building-card { padding: 14px; margin-bottom: 10px; }
+.building-card h3 { margin: 0 0 10px; color: #59402B; font-size: 14px; }
+.room-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; border-top: 1px solid #EAD9BA; padding: 9px 0; font-size: 12px; }
+.room-row > strong { min-width: 120px; color: #2B2118; }
+.enterprise-appliance { color: #59402B; }
+.device-connect { display: flex; flex: 1 1 100%; align-items: center; flex-wrap: wrap; gap: 8px; }
+.alert-limit-grid, .admin-bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.panel-card { padding: 16px; min-width: 0; }
+.panel-card p { color: #59402B; font-size: 12px; }
+.alert-item { color: #9B3737 !important; }
+.admin-table-wrap { overflow-x: auto; }
+.admin-table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+.admin-table th, .admin-table td { padding: 10px 8px; border-bottom: 1px solid #EAD9BA; white-space: nowrap; }
+.admin-table th { color: #89613A; }
+.small-button { min-height: 30px; padding: 6px 9px; }
+.settings-form { display: grid; gap: 12px; }
+.settings-form label { font-size: 12px; }
+.loading { min-height: 100vh; display: grid; place-items: center; }
+
+@media (max-width: 800px) {
+  .nav { height: 64px; }
+  .hero { height: calc(100vh - 64px); grid-template-columns: 1fr; gap: 20px; padding: 20px 24px 24px; align-content: center; }
+  .hero h1 { font-size: 42px; }
+  .hero-description { font-size: 13px; }
+  .flow-card { min-height: 150px; padding: 16px 10px; grid-template-columns: 1fr 14px 1fr 14px 1fr 14px 1fr; }
+  .flow-node { min-width: 58px; }
+  .flow-node strong { width: 34px; height: 34px; }
+  .flow-node span { font-size: 9px; }
+  .dashboard-content { padding: 18px 14px; }
+  .reading-grid { grid-template-columns: repeat(2, 1fr); }
+  .analytics-layout, .enterprise-forms, .alert-limit-grid, .admin-bottom-grid { grid-template-columns: 1fr; }
+  .dashboard-heading { align-items: flex-start; }
+  .dashboard-heading h1 { font-size: 24px; }
+  .add-appliance-form { align-items: stretch; flex-direction: column; }
+  .add-appliance-form button { width: 100%; }
+  .gauge-card { max-width: 420px; width: 100%; margin: 0 auto; }
+}
