@@ -78,6 +78,112 @@ Create a compact analytics section containing:
 - **Database:** MySQL (provide a complete `database.sql` script with tables for users, appliances, and energy readings).
 - Generate the full folder structure (`frontend/` and `backend/`), dependency files (`package.json`, `requirements.txt`), and step-by-step setup instructions.]"`
 
+### Additional Requirement — VoltWise System Administrator Dashboard
+
+Create a responsive **VoltWise System Administrator Dashboard** for the IoT-based appliance energy monitoring system.
+
+#### Technology
+- Use React.js for the frontend.
+- Use Flask (Python) for the backend API.
+- Use MySQL as the database.
+- Keep the frontend and backend separate, with clearly organized code.
+- Use reusable React components.
+
+#### Design
+
+| Colour | HEX Code | Usage |
+|---|---|---|
+| Dark Espresso | #2B2118 | Headings / dark sections |
+| Mocha Brown | #59402B | Secondary elements |
+| Caramel Brown | #89613A | Primary buttons |
+| Golden Sand | #B58B56 | Highlights / icons |
+| Warm Beige | #D8B98A | Cards / background accents |
+| Ice Blue | #F3E8D3 | Light backgrounds |
+
+- Use a professional, readable layout suitable for a college MSc project presentation.
+- Include a left sidebar, top header, and responsive dashboard content.
+- Use charts, cards, tables, and clear status indicators.
+- Do not use a dark background.
+
+#### Sidebar
+- Dashboard
+- Device
+- Logout
+
+#### Dashboard Overview Cards
+Display:
+1. Total Energy Today (kWh)
+2. Estimated Bill This Month (INR)
+3. Current Power (W)
+
+Do not include Power Factor anywhere in the dashboard.
+
+#### Energy Consumption Trend
+- Add a line chart showing energy consumption over time.
+- Include selectable ranges: 1 Day, 1 Week, 1 Month, and 1 Year.
+- Label the chart clearly and use kWh as the unit.
+
+#### Recent Alerts
+Show recent system alerts, including:
+- Critical high voltage
+- High voltage
+- Device offline
+- System returned to normal
+
+#### Device Status
+Create a table with only these columns:
+- Device ID
+- Status (`Online` / `Offline`)
+- Last Seen
+
+Do not include an IP Address column or display IP addresses anywhere in the dashboard.
+
+#### Monthly Overview
+- Do not create a Monthly Overview section.
+- Do not create a monthly consumption donut chart.
+- Do not create a monthly usage card.
+
+#### Top Consumers
+- Show rooms or appliances with the highest energy consumption.
+- Use horizontal bars to compare consumption.
+- Display the name and percentage or energy consumed.
+- Use clearly labeled sample data until live data is available.
+
+#### Backend and Data
+- Prepare the frontend to receive data from Flask REST API endpoints.
+- Use realistic demonstration data while the backend is not connected.
+- Keep API calls in a separate service file.
+- Do not invent live readings; clearly treat sample values as demonstration data.
+- Use MySQL-backed data through Flask when the backend is connected.
+
+#### Project Scope
+- The current hardware prototype measures one appliance at a time using an ESP32 and PZEM-004T sensor.
+- Design the dashboard to work for one device now while allowing support for multiple devices in the future.
+- Generate a complete React.js dashboard with a clear folder structure, reusable components, and readable code.
+- Focus on the frontend dashboard first; do not build unrelated pages or features beyond the sidebar navigation and dashboard layout.
+
+#### Networking Instructions
+- The ESP32 currently creates its own Wi-Fi network named `EnergyMeter` with IP address `192.168.4.1`.
+- Do not assume that the React dashboard is hosted on the ESP32.
+- Build the React frontend separately from the ESP32 firmware.
+- Keep the Flask backend responsible for receiving sensor readings from the ESP32 and storing them in MySQL.
+- Use realistic mock data for the dashboard for now.
+- Keep API integration configurable so the ESP32 and Flask backend can be connected later.
+- Do not hardcode the ESP32 IP address throughout the React code.
+- Keep the backend API URL in an environment configuration file.
+
+#### Updated VoltWise Logo
+
+- **Lightning Bolt:** Energy Yellow `#FFD600`
+- **Hexagon Border:** Energy Yellow `#FFD600`
+- **Background:** Dark Espresso `#2B2118`
+- **Logo Text:** Warm Beige `#D8B98A`
+- **Logo Name:** VoltWise
+- **Tagline:** SMART ENERGY MANAGEMENT
+- **Descriptor:** Know where every watt goes.
+- The golden-yellow lightning bolt should appear inside a matching yellow hexagonal border.
+- The dark espresso background should make the yellow symbol stand out and establish a bold, modern identity.
+
 ---
 
 ## Your Role
