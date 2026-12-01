@@ -10,11 +10,17 @@ specification, plans, and reports are kept together in the single
 `AGENT_MD_v1/` directory.
 
 ```text
-AGENT_MD_v1/  Project specification, plans, and reports
-backend/      Flask API and tests
-frontend/     React application
-database.sql  MySQL schema
-README.md     Setup and usage instructions
+AGENT_MD_v1/                  Project specification, plans, and reports
+backend/                      Flask API and tests
+frontend/
+  src/
+    app/                      React application and tests
+    styles/                   Global stylesheets
+    main.jsx                  Frontend entry point
+  index.html
+  package.json
+database.sql                  MySQL schema
+README.md                     Setup and usage instructions
 ```
 
 ## Prerequisites
