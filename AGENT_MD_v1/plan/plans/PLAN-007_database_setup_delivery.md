@@ -1,7 +1,7 @@
 # PLAN-007: Database, Setup, and Delivery
 
 **Created:** 2026-12-01
-**Status:** Draft
+**Status:** In-Progress
 **Addresses:** Deliver a complete MySQL schema, reproducible Flask and React setup, and local deployment documentation for Feature 7.
 
 ---
@@ -108,13 +108,13 @@ This plan turns the existing prototype setup into a verified delivery process. I
 
 ## 7. Success criteria
 
-- [ ] **G1 verified:** `database.sql` initializes all Feature 7 tables in a clean MySQL 8 database or is explicitly documented as blocked if MySQL is unavailable.
-- [ ] **G2 verified:** Schema relationships and indexes match the application access patterns and enforce required ownership constraints.
-- [ ] **G3 verified:** `python -m pip install -r requirements.txt` and `npm install` complete successfully.
-- [ ] **G4 verified:** Flask starts in SQLite mode and can start with a valid MySQL URL.
-- [ ] **G5 verified:** Vite starts, React tests pass, and `npm run build` succeeds.
-- [ ] **G6 verified:** A developer can follow `README.md` through local startup using only documented environment files and commands.
-- [ ] **G7 verified:** Backend tests, frontend tests, and production build pass; MySQL and hardware results are reported separately.
+- [x] **G1 verified:** `database.sql` covers the current tables; MySQL runtime initialization is explicitly blocked because MySQL is unavailable.
+- [x] **G2 verified:** Static schema review confirms the required ownership relationships, uniqueness constraints, and indexes.
+- [ ] **G3 verified:** A clean dependency install remains unverified; installed dependencies run the backend/frontend suites successfully.
+- [ ] **G4 verified:** Flask starts in SQLite mode; the configured MySQL URL cannot be runtime-tested in this environment.
+- [x] **G5 verified:** Vite application tests pass and `npm run build` succeeds.
+- [x] **G6 verified:** README documents local startup, secure environment configuration, API URL, database, hardware mapping, and tests.
+- [ ] **G7 verified:** Local tests/build pass; MySQL runtime and physical hardware results remain blocked or unverified.
 - [ ] Feature 7 checkboxes and the current state report reflect verified implementation, blockers, and remaining validation.
 
 ---

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, vi, test, expect } from "vitest";
 import App from "./App";
@@ -22,8 +22,13 @@ afterEach(() => {
 test("renders landing flow", async () => {
   render(<App />);
   expect(await screen.findByRole("heading", { name: /Monitor electricity/i })).toBeInTheDocument();
-  expect(screen.getByText("Appliance")).toBeInTheDocument();
-  expect(screen.getByText("Live dashboard")).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: /Energy-smart home connected to appliance monitoring/i })).toBeInTheDocument();
+  expect(screen.queryByText("About VoltWise")).not.toBeInTheDocument();
+  expect(screen.queryByText("Key features")).not.toBeInTheDocument();
+  expect(screen.queryByText("How it works")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "Contact Us" })).toHaveLength(2);
+  expect(screen.getByRole("link", { name: /Email your-email@example\.com/ })).toHaveAttribute("href", "mailto:your-email@example.com");
+  expect(screen.getByRole("link", { name: /Call \+91 XXXXX XXXXX/ })).toHaveAttribute("href", "tel:+91");
 });
 
 test("opens and switches authentication modals", async () => {
@@ -32,9 +37,208 @@ test("opens and switches authentication modals", async () => {
   await screen.findByRole("heading", { name: /Monitor electricity/i });
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Forgot password?" })).toHaveClass("forgot-password-link");
   await user.click(screen.getByRole("button", { name: "New to VoltWise? Create account" }));
   expect(screen.getByRole("heading", { name: "Create account" })).toBeInTheDocument();
   expect(screen.getByText("User Type")).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "System Admin" })).not.toBeInTheDocument();
+});
+
+test("registration uses a fixed +91 prefix and accepts only ten contact digits", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("heading", { name: /Monitor electricity/i });
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await user.click(screen.getByRole("button", { name: "New to VoltWise? Create account" }));
+
+  const phone = screen.getByRole("textbox", { name: "Contact number" });
+  expect(screen.getByText("+91")).toBeInTheDocument();
+  await user.type(phone, "12a3456789012");
+  expect(phone).toHaveValue("1234567890");
+  expect(phone).toHaveAttribute("maxLength", "10");
+});
+
+test("registration verifies email before opening the dashboard", async () => {
+  const fetchMock = vi.fn(async (url) => {
+    const path = String(url);
+    if (path.endsWith("/api/auth/me")) {
+      return new Response(JSON.stringify({ error: "Authentication required" }), { status: 401 });
+    }
+    if (path.endsWith("/api/auth/register/verify")) {
+      return new Response(JSON.stringify({ id: 8, name: "VoltWise User", role: "Domestic" }), { status: 200 });
+    }
+    if (path.endsWith("/api/auth/register")) {
+      return new Response(JSON.stringify({
+        verification_required: true,
+        email: "person@example.com",
+        retry_after: 300,
+      }), { status: 202 });
+    }
+    return new Response(JSON.stringify([]), { status: 200 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("heading", { name: /Monitor electricity/i });
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await user.click(screen.getByRole("button", { name: "New to VoltWise? Create account" }));
+  await user.type(screen.getByLabelText("Name"), "VoltWise User");
+  await user.type(screen.getByLabelText("Email"), "person@example.com");
+  await user.type(screen.getByLabelText("Contact number"), "9876543210");
+  await user.type(screen.getByLabelText("Password"), "securepass123");
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Create account" }));
+
+  expect(await screen.findByRole("heading", { name: "Verify your email" })).toBeInTheDocument();
+  expect(screen.getByText("Enter the 6-digit code sent to person@example.com to verify your account.")).toBeInTheDocument();
+  expect(within(screen.getByRole("group", { name: "Email verification code" })).getAllByRole("textbox")).toHaveLength(6);
+  expect(screen.queryByText("Domestic dashboard")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Resend code in [45]:\d{2}/ })).toBeDisabled();
+  await user.type(within(screen.getByRole("group", { name: "Email verification code" }))
+    .getByRole("textbox", { name: "Verification code digit 1 of 6" }), "123456");
+  await user.click(screen.getByRole("button", { name: "Verify email and create account" }));
+
+  expect(await screen.findByText("Domestic dashboard")).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringMatching(/\/api\/auth\/register\/verify$/),
+    expect.objectContaining({ body: JSON.stringify({ email: "person@example.com", code: "123456" }) }),
+  );
+});
+
+test("sign-in requires an emailed one-time code", async () => {
+  const fetchMock = vi.fn(async (url) => {
+    const path = String(url);
+    if (path.endsWith("/api/auth/me")) {
+      return new Response(JSON.stringify({ error: "Authentication required" }), { status: 401 });
+    }
+    if (path.endsWith("/api/auth/login")) {
+      return new Response(JSON.stringify({ verification_required: true, retry_after: 300 }), { status: 202 });
+    }
+    if (path.endsWith("/api/auth/login/verify")) {
+      return new Response(JSON.stringify({ id: 1, name: "Home User", role: "Domestic" }), { status: 200 });
+    }
+    return new Response(JSON.stringify([]), { status: 200 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("heading", { name: /Monitor electricity/i });
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await user.type(screen.getByLabelText("Email"), "person@example.com");
+  await user.type(screen.getByLabelText("Password"), "securepass123");
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+
+  const otpGroup = await screen.findByRole("group", { name: "Email verification code" });
+  expect(within(otpGroup).getAllByRole("textbox")).toHaveLength(6);
+  await user.type(within(otpGroup).getByRole("textbox", { name: "Verification code digit 1 of 6" }), "123456");
+  await user.click(screen.getByRole("button", { name: "Verify and sign in" }));
+
+  expect(await screen.findByText("Domestic dashboard")).toBeInTheDocument();
+  expect(screen.getByRole("contentinfo")).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringMatching(/\/api\/auth\/login\/verify$/),
+    expect.objectContaining({ body: JSON.stringify({ email: "person@example.com", code: "123456" }) }),
+  );
+});
+
+test("shows backend unavailability instead of advancing to a fake OTP step", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url) => {
+    if (String(url).endsWith("/api/auth/me")) {
+      return new Response(JSON.stringify({ error: "Authentication required" }), { status: 401 });
+    }
+    throw new TypeError("Failed to fetch");
+  }));
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("heading", { name: /Monitor electricity/i });
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await user.type(screen.getByLabelText("Email"), "person@example.com");
+  await user.type(screen.getByLabelText("Password"), "securepass123");
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Cannot reach the VoltWise backend. Start Flask and check VITE_API_BASE_URL.",
+  );
+  expect(screen.queryByRole("group", { name: "Email verification code" })).not.toBeInTheDocument();
+});
+
+test("password recovery verifies a code before resetting a confirmed password", async () => {
+  const fetchMock = vi.fn(async (url) => {
+    if (String(url).endsWith("/api/auth/me")) {
+      return new Response(JSON.stringify({ error: "Authentication required" }), { status: 401 });
+    }
+    if (String(url).endsWith("/api/auth/verify-reset-code")) {
+      return new Response(JSON.stringify({ reset_token: "one-time-reset-token" }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ message: "ok" }), { status: 200 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("heading", { name: /Monitor electricity/i });
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await user.click(screen.getByRole("button", { name: "Forgot password?" }));
+  await user.type(screen.getByLabelText("Email"), "person@example.com");
+  await user.click(screen.getByRole("button", { name: "Send verification code" }));
+
+  const otpGroup = await screen.findByRole("group", { name: "Email verification code" });
+  expect(within(otpGroup).getAllByRole("textbox")).toHaveLength(6);
+  await user.type(within(otpGroup).getByRole("textbox", { name: "Verification code digit 1 of 6" }), "123456");
+  await user.click(screen.getByRole("button", { name: "Verify code" }));
+  expect(await screen.findByLabelText("New password")).toBeInTheDocument();
+  await user.type(screen.getByLabelText("New password"), "newsecurepass123");
+  await user.type(screen.getByLabelText("Confirm password"), "newsecurepass123");
+  await user.click(screen.getByLabelText("Show passwords"));
+  expect(screen.getByLabelText("New password")).toHaveAttribute("type", "text");
+  await user.click(screen.getByRole("button", { name: "Reset password" }));
+
+  expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringMatching(/\/api\/auth\/reset-password$/),
+    expect.objectContaining({
+      body: JSON.stringify({
+        token: "one-time-reset-token",
+        password: "newsecurepass123",
+        confirm_password: "newsecurepass123",
+      }),
+    }),
+  );
+});
+
+test("contact form displays configurable links and sends messages to the backend", async () => {
+  const fetchMock = vi.fn(async (url) => {
+    if (String(url).endsWith("/api/auth/me")) {
+      return new Response(JSON.stringify({ error: "Authentication required" }), { status: 401 });
+    }
+    return new Response(JSON.stringify({ message: "Your message has been received." }), { status: 201 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("heading", { name: /Monitor electricity/i });
+  await user.click(screen.getAllByRole("button", { name: "Contact Us" })[0]);
+  expect(screen.getByRole("dialog", { name: "Contact Us" })).toBeInTheDocument();
+  expect(screen.getAllByRole("link", { name: /your-email@example\.com/ })[0]).toHaveAttribute("href", "mailto:your-email@example.com");
+
+  await user.type(screen.getByLabelText("Full Name"), "VoltWise User");
+  await user.type(screen.getByLabelText("Email Address"), "user@example.com");
+  await user.type(screen.getByLabelText("Phone Number"), "+91 9876543210");
+  await user.type(screen.getByLabelText("Subject"), "Product question");
+  await user.type(screen.getByLabelText("Message"), "How does the dashboard work?");
+  await user.click(screen.getByRole("button", { name: "Send Message" }));
+
+  expect(await screen.findByRole("status")).toHaveTextContent("Your message has been received.");
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringMatching(/\/api\/contact$/),
+    expect.objectContaining({
+      body: JSON.stringify({
+        full_name: "VoltWise User",
+        email: "user@example.com",
+        phone_number: "+91 9876543210",
+        subject: "Product question",
+        message: "How does the dashboard work?",
+      }),
+    }),
+  );
 });
 
 test("renders Domestic hardware controls, zero readings, summaries, and one gauge", async () => {
@@ -44,6 +248,7 @@ test("renders Domestic hardware controls, zero readings, summaries, and one gaug
     }
     return new Response(JSON.stringify([]), { status: 200 });
   }));
+  const user = userEvent.setup();
   render(<App />);
   expect(await screen.findByText("Domestic dashboard")).toBeInTheDocument();
   expect(screen.getByLabelText("Appliance name")).toBeInTheDocument();
@@ -52,6 +257,8 @@ test("renders Domestic hardware controls, zero readings, summaries, and one gaug
   expect(screen.getByText("Today")).toBeInTheDocument();
   expect(screen.getByRole("img", { name: /Appliance load 0\.0 watts/i })).toBeInTheDocument();
   expect(document.querySelectorAll(".speedometer")).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: "Contact Us" }));
+  expect(screen.getByRole("dialog", { name: "Contact Us" })).toBeInTheDocument();
 });
 
 test("auto-connects configured appliances and shows their connection status", async () => {
@@ -106,6 +313,7 @@ test("renders Enterprise room and limit controls", async () => {
   }));
   render(<App />);
   expect(await screen.findByText("Enterprise dashboard")).toBeInTheDocument();
+  expect(screen.getByRole("contentinfo")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Consumption limit" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Add building" })).toBeInTheDocument();
 });
@@ -161,20 +369,60 @@ test("auto-connects configured Enterprise appliances without an IP field", async
   );
 });
 
-test("renders System Admin user and settings panels", async () => {
+test("renders the System Admin dashboard contract without exposing hardware IPs", async () => {
+  const user = userEvent.setup();
   vi.stubGlobal("fetch", vi.fn(async (url) => {
     const path = String(url);
     if (path.endsWith("/api/auth/me")) {
       return new Response(JSON.stringify({ id: 3, name: "Admin", role: "System Admin" }), { status: 200 });
     }
-    if (path.endsWith("/api/admin/users") || path.endsWith("/api/admin/connections")) {
+    if (path.endsWith("/api/admin/users")) {
       return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (path.endsWith("/api/admin/connections")) {
+      return new Response(JSON.stringify([{
+        id: 8,
+        name: "Kitchen meter",
+        status: "Online",
+        last_seen: "2026-12-04T10:00:00Z",
+        hardware_ip: "192.168.1.50",
+      }]), { status: 200 });
     }
     return new Response(JSON.stringify({ hardware_poll_timeout: 1.5, hardware_endpoint_path: "/json" }), { status: 200 });
   }));
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "System overview" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Active hardware connections" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "System Admin dashboard" })).toBeInTheDocument();
+  expect(screen.getByRole("contentinfo")).toBeInTheDocument();
+  expect(screen.getByText("SMART ENERGY MANAGEMENT")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Total Energy Today" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Estimated Bill This Month" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Current Power" })).toBeInTheDocument();
+  expect(document.querySelectorAll(".admin-metric-card")).toHaveLength(3);
+  expect(screen.getByText(/Demonstration data/)).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Recent Alerts" })).toBeInTheDocument();
+  expect(screen.getByText("Critical high voltage")).toBeInTheDocument();
+  expect(screen.getByText("High voltage detected")).toBeInTheDocument();
+  expect(screen.getByText("Device offline")).toBeInTheDocument();
+  expect(screen.getByText("System returned to normal")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Top Consumers" })).toBeInTheDocument();
+  expect(screen.getByText("Cooling")).toBeInTheDocument();
+  expect(screen.getByText("38%")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Device Status" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "1 Day" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "1 Week" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "1 Month" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "1 Year" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "1 Year" }));
+  expect(screen.getByRole("button", { name: "1 Year" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("img", { name: /1 Year energy consumption in kWh/ })).toBeInTheDocument();
+  expect(screen.getByText("Kitchen meter")).toBeInTheDocument();
+  expect(screen.getByText("VW-0008")).toBeInTheDocument();
+  expect(screen.queryByText("192.168.1.50")).not.toBeInTheDocument();
+  const deviceTable = screen.getByRole("table", { name: "Device status" });
+  expect(within(deviceTable).getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+    "Device ID", "Status", "Last Seen",
+  ]);
+  expect(screen.queryByText(/Power Factor|Monthly Overview/i)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Save settings" })).toBeInTheDocument();
 });
 

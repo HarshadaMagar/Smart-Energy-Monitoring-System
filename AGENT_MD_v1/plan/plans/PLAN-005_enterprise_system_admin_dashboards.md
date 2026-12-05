@@ -1,7 +1,7 @@
 # PLAN-005: Enterprise and System Admin Dashboards
 
 **Created:** 2026-12-01
-**Status:** Draft
+**Status:** Completed
 **Addresses:** Complete specification Features 5 and 6 with organization-scoped Enterprise controls and a responsive, role-protected System Admin dashboard.
 
 ---
@@ -113,16 +113,16 @@ PLAN-004 established the initial organization, limit, alert, user, connection, a
 
 ## 7. Success criteria
 
-- [ ] **G1 verified:** Enterprise tests and UI checks prove building/room/appliance organization and limit CRUD behavior.
-- [ ] **G2 verified:** A test organization cannot read or mutate another organization’s resources, and limit crossings produce one alert per period.
-- [ ] **G3 verified:** The rendered Admin overview has exactly the three required cards and no extra overview metric.
-- [ ] **G4 verified:** Range controls, alerts, a three-column status table, and Top Consumers render; prohibited sections and columns are absent.
-- [ ] **G5 verified:** Every mock-only panel is visibly labelled as demonstration data.
-- [ ] **G6 verified:** Admin account controls and settings persist, while non-admin requests receive 403 and System Admin promotion is rejected.
-- [ ] **G7 verified:** Public registration cannot submit or create a System Admin account.
-- [ ] **G8 verified:** Frontend API calls use the environment-configured service module and no ESP32 IP is rendered.
-- [ ] Focused and full test suites pass, and the frontend production build succeeds.
-- [ ] The plan report, current state report, and Feature Index are updated with verified outcomes.
+- [x] **G1 verified:** Enterprise tests and UI checks prove building/room/appliance organization and limit CRUD behavior.
+- [x] **G2 verified:** A test organization cannot read or mutate another organization's resources, and repeated limit checks do not duplicate alerts.
+- [x] **G3 verified:** The rendered Admin overview has exactly the three required cards and no extra overview metric.
+- [x] **G4 verified:** Range controls, alerts, a three-column status table, and Top Consumers render; prohibited sections and columns are absent.
+- [x] **G5 verified:** Demonstration-only analytics are explicitly labelled.
+- [x] **G6 verified:** Admin account controls and settings persist, while non-admin requests receive 403 and System Admin promotion is rejected.
+- [x] **G7 verified:** Public registration cannot submit or create a System Admin account; an operator-only CLI command provisions admins.
+- [x] **G8 verified:** Frontend API calls use the environment-configured service module and no ESP32 IP is returned or rendered.
+- [x] Focused and full test suites pass, and the frontend production build succeeds.
+- [x] The plan report and current state report are updated with verified outcomes.
 
 ---
 

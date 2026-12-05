@@ -12,10 +12,12 @@ CREATE TABLE IF NOT EXISTS users (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     name VARCHAR(120) NOT NULL,
     email VARCHAR(255) NOT NULL,
+    phone_number VARCHAR(16) NULL,
     password_hash VARCHAR(255) NOT NULL,
     role ENUM('Domestic', 'Enterprise', 'System Admin') NOT NULL,
     organization_id BIGINT UNSIGNED NULL,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
+    email_verified TINYINT(1) NOT NULL DEFAULT 1,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
@@ -23,6 +25,39 @@ CREATE TABLE IF NOT EXISTS users (
     KEY ix_users_organization_id (organization_id),
     CONSTRAINT fk_users_organization FOREIGN KEY (organization_id)
         REFERENCES organizations(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS email_challenges (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    email VARCHAR(255) NOT NULL,
+    purpose VARCHAR(32) NOT NULL,
+    code_hash VARCHAR(64) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    sent_at DATETIME NULL,
+    attempts INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    KEY ix_email_challenges_email (email)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS password_reset_grants (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    email VARCHAR(255) NOT NULL,
+    token_hash VARCHAR(64) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_password_reset_grants_token_hash (token_hash),
+    KEY ix_password_reset_grants_email (email)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS contact_messages (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    full_name VARCHAR(120) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    phone_number VARCHAR(30) NOT NULL,
+    subject VARCHAR(160) NOT NULL,
+    message TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS buildings (

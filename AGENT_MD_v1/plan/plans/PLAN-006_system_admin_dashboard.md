@@ -1,7 +1,7 @@
 # PLAN-006: System Admin Dashboard
 
 **Created:** 2026-12-01
-**Status:** Draft
+**Status:** Completed
 **Addresses:** Implement the complete Feature 6 System Admin presentation, management workflows, and role-protected data integration.
 
 ---
@@ -126,17 +126,17 @@ The current Admin connection response may also expose appliance connection metad
 
 ## 7. Success criteria
 
-- [ ] **G1 verified:** The sidebar, header, Dashboard/Device/Logout controls, and responsive layout render and navigate correctly.
-- [ ] **G2 verified:** The overview contains exactly three required cards and no Power Factor card.
-- [ ] **G3 verified:** The trend chart supports and visually updates 1 Day, 1 Week, 1 Month, and 1 Year, with kWh labels.
-- [ ] **G4 verified:** Recent Alerts includes the required alert states and clear status indicators.
-- [ ] **G5 verified:** The Device Status table has exactly Device ID, Status, and Last Seen columns and no IP address.
-- [ ] **G6 verified:** Top Consumers renders horizontal bars with names and percentage or kWh values.
-- [ ] **G7 verified:** Mock values are visibly identified as demonstration data.
-- [ ] **G8 verified:** Admin can list and enable/disable Domestic and Enterprise accounts; settings persist.
-- [ ] **G9 verified:** Active hardware is linked by stable ID and status, without private IP display.
-- [ ] **G10 verified:** API calls use `VITE_API_BASE_URL` through a separate service and Flask is the only hardware-facing application.
-- [ ] Focused and full backend/frontend suites pass and the frontend production build succeeds.
+- [x] **G1 verified:** The sidebar, header, Dashboard/Device/Logout controls, and responsive layout render and navigate correctly.
+- [x] **G2 verified:** The overview contains exactly three required cards and no Power Factor card.
+- [x] **G3 verified:** The trend chart supports and visually updates 1 Day, 1 Week, 1 Month, and 1 Year, with kWh labels.
+- [x] **G4 verified:** Recent Alerts includes the required alert states and clear status indicators.
+- [x] **G5 verified:** The Device Status table has exactly Device ID, Status, and Last Seen columns and no IP address.
+- [x] **G6 verified:** Top Consumers renders horizontal bars with names and percentage values.
+- [x] **G7 verified:** Mock values are visibly identified as demonstration data.
+- [x] **G8 verified:** Admin can list and enable/disable Domestic and Enterprise accounts; settings persist.
+- [x] **G9 verified:** Active hardware is linked by stable ID and status, without private IP display.
+- [x] **G10 verified:** API calls use `VITE_API_BASE_URL` through a separate service and Flask is the only hardware-facing application.
+- [x] Focused and full backend/frontend suites pass and the frontend production build succeeds.
 
 ---
 

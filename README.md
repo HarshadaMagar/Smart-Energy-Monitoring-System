@@ -14,7 +14,18 @@ AGENT_MD_v1/                  Project specification, plans, and reports
 backend/                      Flask API and tests
 frontend/
   src/
-    app/                      React application and tests
+    app/                      App shell, session and route selection, tests
+    components/shared/         Shared brand, navigation, and footer
+    features/
+      auth/                   Sign-in, registration, and password recovery UI
+      contact/                Contact form
+      dashboard/              Shared dashboard data
+      email-verification/     OTP entry and registration verification UI
+    pages/
+      home/                   Landing-page illustration
+      *Dashboard.jsx          Domestic, Enterprise, Admin, and dashboard selector
+      LandingPage.jsx         Homepage
+    services/                 Flask API client
     styles/                   Global stylesheets
     main.jsx                  Frontend entry point
   index.html
@@ -31,7 +42,7 @@ README.md                     Setup and usage instructions
 
 ## Quick start
 
-1. Copy `.env.example` to `.env`.
+1. Copy `.env.example` to `.env` and replace `FLASK_SECRET` with a generated value of at least 32 characters. Generate one with `python -c "import secrets; print(secrets.token_hex(32))"`.
 2. Install and start the backend:
 
    ```powershell
@@ -77,6 +88,18 @@ Save `.env` and restart Flask after changing the mapping. The dashboard automati
 The weekly summary uses Monday as the week start. `APP_TIMEZONE` defaults to UTC and accepts an IANA timezone name.
 
 Enterprise accounts start with a private organization created at registration. Enterprise users can add buildings, rooms, and appliances. System Admin can disable or re-enable Domestic/Enterprise accounts and configure the hardware polling timeout and endpoint path.
+
+Registration requires email verification with a one-time code before the account is activated, plus a 10-digit Indian contact number (the `+91` prefix is added automatically). Registration, sign-in, and password recovery codes expire after 5 minutes and can be resent after a 5-minute cooldown. Configure `SMTP_HOST` and `SMTP_FROM` in the root `.env` to send codes; `SMTP_PORT` defaults to 587 with STARTTLS. Set `SMTP_USER` and `SMTP_PASSWORD` together when the server requires authentication, or set `SMTP_USE_SSL=true` for implicit TLS.
+
+Public registration creates Domestic or Enterprise accounts only. To provision a System Admin locally, run this from the `backend/` directory and follow the hidden-password prompts:
+
+```powershell
+python -m flask --app app:create_app create-system-admin
+```
+
+This operator-only command creates a new System Admin account and does not promote an existing user. Keep admin credentials private.
+
+The public Contact Us section stores submissions in the database. The frontend Flask API URL is configured with `VITE_API_BASE_URL` in `frontend/.env` (default: `http://127.0.0.1:5000`). Configure displayed email and phone links by copying `frontend/.env.example` to `frontend/.env` and replacing their placeholder values before starting Vite. Restart Vite after changing frontend environment variables.
 
 ## Tests
 

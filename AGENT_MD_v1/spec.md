@@ -2,7 +2,7 @@
 
 > **Version:** 1.1
 > **Created:** 2026-11-28
-> **Last Updated:** 2026-12-01
+> **Last Updated:** 2026-12-04
 > **Status:** 🟢 Local prototype implemented; MySQL and hardware validation pending
 >
 > Living document — the AI agent updates **Codebase Inventory**, **Decision Log**, and **Current Focus**
@@ -13,7 +13,8 @@
 ## Current Focus
 
 - Per-appliance private IPs are configured in `HARDWARE_IPS_JSON`; dashboards auto-connect and show each appliance's status without an IP input.
-- Domestic monitoring and analytics, Enterprise/Admin dashboards implemented and tested locally.
+- Domestic monitoring and analytics, Enterprise/Admin dashboards implemented and tested locally; Admin analytics are labelled as demonstrations.
+- Public Admin signup is disabled; operators provision Admin accounts through the Flask CLI.
 - Validate the delivered MySQL schema and physical ESP32 contract when those services/devices are available.
 
 ---
@@ -22,7 +23,7 @@
 
 - [ ] Confirm the `/json` endpoint and cumulative kWh field against the physical Arduino/ESP32 firmware.
 - [ ] Execute `database.sql` and the documented startup flow against a clean MySQL 8 instance.
-- [ ] Configure a production-only Flask secret and prevent public registration as System Admin before deployment.
+- [x] Require a random Flask secret outside tests and prevent public registration as System Admin; operator provisioning is documented.
 
 ---
 
@@ -157,7 +158,7 @@ The local React/Flask prototype includes authentication, role-specific dashboard
 | 3 | Domestic Live Hardware Dashboard | ✅ | P0 | Per-appliance IP map, automatic connection, status cards, polling, strict zero-reset behavior |
 | 4 | Consumption Analytics & Gauge | ✅ | P0 | Calendar summaries, cumulative meter semantics, one selector and gauge |
 | 5 | Enterprise Dashboard | ✅ | P1 | Organization-scoped locations, limits, and alerts |
-| 6 | System Admin Dashboard | 🔄 | P1 | Responsive administrator layout, overview cards, trend chart, alerts, device table, top consumers, user/settings management |
+| 6 | System Admin Dashboard | ✅ | P1 | Responsive administrator layout, overview cards, trend chart, alerts, device table, top consumers, user/settings management |
 | 7 | Database, Setup & Delivery | 🔄 | P0 | SQLite and setup guide verified; MySQL schema runtime validation pending |
 
 ---
@@ -166,7 +167,7 @@ The local React/Flask prototype includes authentication, role-specific dashboard
 
 - MySQL `database.sql` has not been executed against a live MySQL server.
 - Physical ESP32 firmware has not confirmed the default `/json` endpoint or cumulative kWh semantics.
-- Public registration still permits the System Admin role; restrict this before deployment.
+- Admin energy summaries, trend, alerts, and Top Consumers remain demonstration data until live aggregate APIs are implemented.
 
 ---
 
@@ -347,40 +348,40 @@ Give System Admin users account, hardware, energy, and system visibility through
 
 ## Tasks
 
-- [ ] Build a left sidebar containing Dashboard, Device, and Logout controls.
-- [ ] Build a top header and responsive dashboard content using the approved VoltWise colour palette.
-- [ ] Create reusable cards for Total Energy Today (kWh), Estimated Bill This Month (INR), and Current Power (W).
-- [ ] Create a reusable line chart for energy consumption with 1 Day, 1 Week, 1 Month, and 1 Year selectors and kWh labels.
-- [ ] Create a Recent Alerts panel for critical high voltage, high voltage, device offline, and system returned to normal states.
-- [ ] Create a Device Status table with only Device ID, Status (`Online` / `Offline`), and Last Seen columns.
-- [ ] Create Top Consumers horizontal bars using sample rooms or appliances and their percentage or kWh consumption.
-- [ ] Keep an explicit demonstration-data state until Flask API integration is active.
-- [ ] Put the Flask API base URL in environment configuration and keep endpoint calls in a separate frontend API service module.
-- [ ] Keep device data in stable-ID-oriented reusable structures so one ESP32/PZEM-004T device can expand to multiple devices.
-- [ ] Do not add Power Factor, IP address data, Monthly Overview, monthly donut charts, or monthly usage cards.
-- [ ] Apply the VoltWise logo colors and description consistently: yellow `#FFD600` bolt and hexagon, Dark Espresso `#2B2118` background, Warm Beige `#D8B98A` text, and `SMART ENERGY MANAGEMENT` tagline.
-- [ ] Add user management for Domestic and Enterprise accounts.
-- [ ] Add a view for active hardware connections.
-- [ ] Add system settings controls.
-- [ ] Protect every administrative action with role authorization.
+- [x] Build a left sidebar containing Dashboard, Device, and Logout controls.
+- [x] Build a top header and responsive dashboard content using the approved VoltWise colour palette.
+- [x] Create reusable cards for Total Energy Today (kWh), Estimated Bill This Month (INR), and Current Power (W).
+- [x] Create a reusable line chart for energy consumption with 1 Day, 1 Week, 1 Month, and 1 Year selectors and kWh labels.
+- [x] Create a Recent Alerts panel for critical high voltage, high voltage, device offline, and system returned to normal states.
+- [x] Create a Device Status table with only Device ID, Status (`Online` / `Offline`), and Last Seen columns.
+- [x] Create Top Consumers horizontal bars using sample rooms or appliances and their percentage or kWh consumption.
+- [x] Keep an explicit demonstration-data state until Flask API integration is active.
+- [x] Put the Flask API base URL in environment configuration and keep endpoint calls in a separate frontend API service module.
+- [x] Keep device data in stable-ID-oriented reusable structures so one ESP32/PZEM-004T device can expand to multiple devices.
+- [x] Do not add Power Factor, IP address data, Monthly Overview, monthly donut charts, or monthly usage cards.
+- [x] Apply the VoltWise logo colors and description consistently: yellow `#FFD600` bolt and hexagon, Dark Espresso `#2B2118` background, Warm Beige `#D8B98A` text, and `SMART ENERGY MANAGEMENT` tagline.
+- [x] Add user management for Domestic and Enterprise accounts.
+- [x] Add a view for active hardware connections.
+- [x] Add system settings controls.
+- [x] Protect every administrative action with role authorization.
 
 ## Acceptance Criteria
 
-- [ ] The dashboard is readable and responsive on desktop and mobile without a dark page background.
-- [ ] The sidebar and header are present and navigation elements work.
-- [ ] The overview contains exactly three required cards and no Power Factor metric.
-- [ ] The trend chart changes its selected time range and is clearly labelled in kWh.
-- [ ] Recent alerts are visible and use clear status indicators.
-- [ ] The device table contains exactly Device ID, Status, and Last Seen; no IP address appears in the dashboard.
-- [ ] Top Consumers uses horizontal bars and shows the consumer name plus percentage or kWh.
-- [ ] No Monthly Overview section, monthly donut chart, or monthly usage card is rendered.
-- [ ] Mock values are visibly identified as demonstration data and are not presented as live readings.
-- [ ] API calls use the environment-configured backend URL rather than a hardcoded ESP32 address.
-- [ ] The implementation does not host the React frontend on the ESP32 and does not assume direct browser access to ESP32 endpoints.
-- [ ] An administrator can list and manage Domestic and Enterprise users.
-- [ ] The active hardware view shows connection state and linked devices.
-- [ ] Administrative settings persist through Flask and MySQL.
-- [ ] Non-admin users cannot access administrative APIs or routes.
+- [x] The dashboard is readable and responsive on desktop and mobile without a dark page background.
+- [x] The sidebar and header are present and navigation elements work.
+- [x] The overview contains exactly three required cards and no Power Factor metric.
+- [x] The trend chart changes its selected time range and is clearly labelled in kWh.
+- [x] Recent alerts are visible and use clear status indicators.
+- [x] The device table contains exactly Device ID, Status, and Last Seen; no IP address appears in the dashboard.
+- [x] Top Consumers uses horizontal bars and shows the consumer name plus percentage or kWh.
+- [x] No Monthly Overview section, monthly donut chart, or monthly usage card is rendered.
+- [x] Mock values are visibly identified as demonstration data and are not presented as live readings.
+- [x] API calls use the environment-configured backend URL rather than a hardcoded ESP32 address.
+- [x] The implementation does not host the React frontend on the ESP32 and does not assume direct browser access to ESP32 endpoints.
+- [x] An administrator can list and manage Domestic and Enterprise users.
+- [x] The active hardware view shows connection state and linked devices.
+- [ ] Administrative settings persist through Flask and MySQL. SQLite has been verified; MySQL runtime is blocked because MySQL is unavailable.
+- [x] Non-admin users cannot access administrative APIs or routes.
 
 ---
 
