@@ -1,6 +1,7 @@
 import sqlite3
 from datetime import datetime, timedelta, timezone
-from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlparse
+from unittest.mock import Mock
 
 import pytest
 
@@ -11,7 +12,6 @@ from app import (
     Building,
     ContactMessage,
     ConsumptionLimit,
-    EmailChallenge,
     EnergyReading,
     Organization,
     PasswordResetGrant,
@@ -34,25 +34,13 @@ def client():
 
 
 def register(client, role="Domestic", email="person@example.com", phone_number="9876543210"):
-    sent_codes = []
-    with patch.object(
-        app_module,
-        "_send_auth_code",
-        side_effect=lambda address, purpose, code: sent_codes.append((address, purpose, code)),
-    ):
-        response = client.post("/api/auth/register", json={
-            "name": "VoltWise User",
-            "email": email,
-            "phone_number": phone_number,
-            "password": "securepass123",
-            "role": role,
-        })
-    if response.status_code == 202:
-        return client.post("/api/auth/register/verify", json={
-            "email": email,
-            "code": sent_codes[0][2],
-        })
-    return response
+    return client.post("/api/auth/register", json={
+        "name": "VoltWise User",
+        "email": email,
+        "phone_number": phone_number,
+        "password": "securepass123",
+        "role": role,
+    })
 
 
 def create_admin_session(client, email="admin@example.com"):
@@ -111,43 +99,60 @@ def test_existing_users_remain_verified_after_schema_migration(tmp_path):
         assert existing_user.email_verified is True
 
 
-def test_register_login_and_role_route(client, monkeypatch):
+def test_register_login_and_role_route(client):
     registered = register(client)
-    assert registered.status_code == 200
+    assert registered.status_code == 201
+    assert registered.get_json()["role"] == "Domestic"
 
     response = client.get("/api/domestic")
     assert response.status_code == 200
 
     client.post("/api/auth/logout")
-    sent_codes = []
-    monkeypatch.setattr(app_module, "_send_auth_code", lambda email, purpose, code: sent_codes.append((email, purpose, code)))
     login = client.post("/api/auth/login", json={
         "email": "person@example.com",
         "password": "securepass123",
     })
-    assert login.status_code == 202
-    assert login.get_json()["verification_required"] is True
-    assert login.get_json()["retry_after"] == app_module.OTP_RESEND_COOLDOWN_SECONDS
-    assert sent_codes[0][:2] == ("person@example.com", "login")
-    assert client.post("/api/auth/login", json={
-        "email": "person@example.com",
+    assert login.status_code == 200
+    assert login.get_json()["role"] == "Domestic"
+
+
+def test_email_code_endpoints_are_removed(client):
+    for path in (
+        "/api/auth/register/verify",
+        "/api/auth/register/resend",
+        "/api/auth/login/verify",
+        "/api/auth/verify-reset-code",
+    ):
+        assert client.post(path, json={}).status_code == 404
+
+
+def test_login_does_not_require_legacy_email_verified_flag(client):
+    with client.application.app_context():
+        db.session.add(User(
+            name="Legacy User",
+            email="legacy@example.com",
+            phone_number="+911234567890",
+            password_hash=generate_password_hash("securepass123"),
+            role="Domestic",
+            is_active=True,
+            email_verified=False,
+        ))
+        db.session.commit()
+
+    login = client.post("/api/auth/login", json={
+        "email": "legacy@example.com",
         "password": "securepass123",
-    }).status_code == 429
-    verified = client.post("/api/auth/login/verify", json={
-        "email": "person@example.com",
-        "code": sent_codes[0][2],
     })
-    assert verified.status_code == 200
-    assert verified.get_json()["role"] == "Domestic"
+    assert login.status_code == 200
+    with client.application.app_context():
+        assert User.query.filter_by(email="legacy@example.com").one().email_verified is True
 
 
-def test_registration_requires_email_verification_before_account_activation(client, monkeypatch):
-    sent_codes = []
-    monkeypatch.setattr(
-        app_module,
-        "_send_auth_code",
-        lambda email, purpose, code: sent_codes.append((email, purpose, code)),
-    )
+def test_registration_activates_account_without_sending_email(client, monkeypatch):
+    def fail_sending(*args):
+        raise AssertionError("Registration must not send email")
+
+    monkeypatch.setattr(app_module, "_send_password_reset_link", fail_sending)
     payload = {
         "name": "VoltWise User",
         "email": "new-user@example.com",
@@ -157,139 +162,14 @@ def test_registration_requires_email_verification_before_account_activation(clie
     }
 
     registered = client.post("/api/auth/register", json=payload)
-    assert registered.status_code == 202
-    assert registered.get_json()["verification_required"] is True
-    assert sent_codes[0][:2] == ("new-user@example.com", "registration")
-    assert client.get("/api/domestic").status_code == 401
-    assert client.post("/api/auth/login", json={
-        "email": payload["email"],
-        "password": payload["password"],
-    }).status_code == 401
-
-    with client.application.app_context():
-        pending_user = User.query.filter_by(email=payload["email"]).one()
-        challenge = EmailChallenge.query.filter_by(
-            email=payload["email"],
-            purpose="registration",
-        ).one()
-        assert pending_user.is_active is False
-        assert pending_user.email_verified is False
-        assert challenge.code_hash != sent_codes[0][2]
-
-    invalid = client.post("/api/auth/register/verify", json={
-        "email": payload["email"],
-        "code": "not-a-code",
-    })
-    assert invalid.status_code == 401
-    verified = client.post("/api/auth/register/verify", json={
-        "email": payload["email"],
-        "code": sent_codes[0][2],
-    })
-    assert verified.status_code == 200
-    assert verified.get_json()["role"] == "Domestic"
+    assert registered.status_code == 201
+    assert registered.get_json()["role"] == "Domestic"
     assert client.get("/api/domestic").status_code == 200
-    assert client.post("/api/auth/register/verify", json={
-        "email": payload["email"],
-        "code": sent_codes[0][2],
-    }).status_code == 401
 
     with client.application.app_context():
-        verified_user = User.query.filter_by(email=payload["email"]).one()
-        assert verified_user.is_active is True
-        assert verified_user.email_verified is True
-        assert EmailChallenge.query.filter_by(
-            email=payload["email"],
-            purpose="registration",
-        ).count() == 0
-
-
-def test_registration_resend_respects_email_code_cooldown(client, monkeypatch):
-    sent_codes = []
-    monkeypatch.setattr(app_module.secrets, "randbelow", Mock(side_effect=[123456, 654321]))
-    monkeypatch.setattr(
-        app_module,
-        "_send_auth_code",
-        lambda email, purpose, code: sent_codes.append((email, purpose, code)),
-    )
-    response = client.post("/api/auth/register", json={
-        "name": "VoltWise User",
-        "email": "resend@example.com",
-        "phone_number": "9876543210",
-        "password": "securepass123",
-        "role": "Domestic",
-    })
-    assert response.status_code == 202
-
-    resent = client.post("/api/auth/register/resend", json={"email": "resend@example.com"})
-    assert resent.status_code == 429
-    assert resent.get_json()["retry_after"] > 0
-    assert len(sent_codes) == 1
-
-    with client.application.app_context():
-        challenge = EmailChallenge.query.filter_by(
-            email="resend@example.com",
-            purpose="registration",
-        ).one()
-        challenge.sent_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=301)
-        db.session.commit()
-
-    resent = client.post("/api/auth/register/resend", json={"email": "resend@example.com"})
-    assert resent.status_code == 202
-    assert len(sent_codes) == 2
-    assert client.post("/api/auth/register/verify", json={
-        "email": "resend@example.com",
-        "code": sent_codes[0][2],
-    }).status_code == 401
-    assert client.post("/api/auth/register/verify", json={
-        "email": "resend@example.com",
-        "code": sent_codes[1][2],
-    }).status_code == 200
-
-
-def test_failed_registration_email_does_not_leave_an_unverified_account(client, monkeypatch):
-    def fail_sending(*args):
-        raise RuntimeError("SMTP is unavailable")
-
-    monkeypatch.setattr(app_module, "_send_auth_code", fail_sending)
-    response = client.post("/api/auth/register", json={
-        "name": "VoltWise User",
-        "email": "mail-failure@example.com",
-        "phone_number": "9876543210",
-        "password": "securepass123",
-        "role": "Enterprise",
-    })
-    assert response.status_code == 503
-    with client.application.app_context():
-        assert User.query.filter_by(email="mail-failure@example.com").first() is None
-        assert EmailChallenge.query.filter_by(email="mail-failure@example.com").count() == 0
-        assert Organization.query.count() == 0
-
-
-def test_admin_cannot_activate_an_unverified_registration(client, monkeypatch):
-    sent_codes = []
-    monkeypatch.setattr(
-        app_module,
-        "_send_auth_code",
-        lambda email, purpose, code: sent_codes.append((email, purpose, code)),
-    )
-    pending = client.post("/api/auth/register", json={
-        "name": "Pending User",
-        "email": "pending@example.com",
-        "phone_number": "9876543210",
-        "password": "securepass123",
-        "role": "Domestic",
-    })
-    assert pending.status_code == 202
-    with client.application.app_context():
-        pending_id = User.query.filter_by(email="pending@example.com").one().id
-    create_admin_session(client)
-
-    activation = client.patch(f"/api/admin/users/{pending_id}", json={"is_active": True})
-    assert activation.status_code == 400
-    assert client.post("/api/auth/login", json={
-        "email": "pending@example.com",
-        "password": "securepass123",
-    }).status_code == 401
+        account = User.query.filter_by(email=payload["email"]).one()
+        assert account.is_active is True
+        assert account.email_verified is True
 
 
 def test_rejects_wrong_password(client):
@@ -309,7 +189,7 @@ def test_role_guard_rejects_mismatched_role(client):
 
 
 def test_duplicate_and_invalid_registration(client):
-    assert register(client).status_code == 200
+    assert register(client).status_code == 201
     with client.application.app_context():
         assert User.query.first().phone_number == "+919876543210"
     assert register(client).status_code == 409
@@ -322,41 +202,37 @@ def test_duplicate_and_invalid_registration(client):
         assert User.query.filter_by(email="admin@example.com").first() is None
 
 
-def test_password_reset_requires_email_code_and_updates_password(client, monkeypatch):
+def test_password_reset_uses_email_link_and_updates_password(client, monkeypatch):
     register(client)
-    sent_codes = []
-    monkeypatch.setattr(app_module, "_send_auth_code", lambda email, purpose, code: sent_codes.append((email, purpose, code)))
+    sent_links = []
+    monkeypatch.setattr(
+        app_module,
+        "_send_password_reset_link",
+        lambda email, url: sent_links.append((email, url)),
+    )
 
     requested = client.post("/api/auth/forgot-password", json={"email": "PERSON@example.com"})
     assert requested.status_code == 200
-    assert sent_codes[0][:2] == ("person@example.com", "password reset")
+    assert "reset link" in requested.get_json()["message"]
+    assert sent_links[0][0] == "person@example.com"
+    assert "token" not in requested.get_json()
     generic_message = requested.get_json()["message"]
     missing_account = client.post("/api/auth/forgot-password", json={"email": "missing@example.com"})
     assert missing_account.status_code == 200
     assert missing_account.get_json()["message"] == generic_message
+    assert len(sent_links) == 1
 
-    invalid = client.post("/api/auth/verify-reset-code", json={
-        "email": "person@example.com",
-        "code": "invalid",
-    })
-    assert invalid.status_code == 401
+    reset_token = parse_qs(urlparse(sent_links[0][1]).fragment)["reset_token"][0]
     with client.application.app_context():
-        challenge = EmailChallenge.query.one()
-        assert challenge.code_hash != sent_codes[0][2]
+        grant = PasswordResetGrant.query.one()
+        assert grant.token_hash != reset_token
         now = datetime.now(timezone.utc).replace(tzinfo=None)
-        assert challenge.expires_at - now <= timedelta(minutes=5)
+        assert grant.expires_at - now <= timedelta(minutes=15)
+    assert client.post("/api/auth/forgot-password", json={
+        "email": "person@example.com",
+    }).status_code == 200
+    assert len(sent_links) == 1
 
-    verified = client.post("/api/auth/verify-reset-code", json={
-        "email": "person@example.com",
-        "code": sent_codes[0][2],
-    })
-    assert verified.status_code == 200
-    reset_token = verified.get_json()["reset_token"]
-    reused_code = client.post("/api/auth/verify-reset-code", json={
-        "email": "person@example.com",
-        "code": sent_codes[0][2],
-    })
-    assert reused_code.status_code == 401
     mismatched = client.post("/api/auth/reset-password", json={
         "token": reset_token,
         "password": "newsecurepass123",
@@ -378,7 +254,6 @@ def test_password_reset_requires_email_code_and_updates_password(client, monkeyp
         assert PasswordResetGrant.query.count() == 0
 
     client.post("/api/auth/logout")
-    monkeypatch.setattr(app_module, "_send_auth_code", lambda *args: None)
     old_password = client.post("/api/auth/login", json={
         "email": "person@example.com",
         "password": "securepass123",
@@ -386,30 +261,24 @@ def test_password_reset_requires_email_code_and_updates_password(client, monkeyp
     assert old_password.status_code == 401
 
 
-def test_password_reset_code_expires_and_locks_after_five_attempts(client, monkeypatch):
+def test_password_reset_link_expires(client, monkeypatch):
     register(client)
-    sent_codes = []
-    monkeypatch.setattr(app_module, "_send_auth_code", lambda email, purpose, code: sent_codes.append(code))
+    sent_links = []
+    monkeypatch.setattr(
+        app_module,
+        "_send_password_reset_link",
+        lambda email, url: sent_links.append(url),
+    )
     client.post("/api/auth/forgot-password", json={"email": "person@example.com"})
-    assert len(sent_codes[0]) == 6 and sent_codes[0].isdigit()
-
-    for _ in range(5):
-        response = client.post("/api/auth/verify-reset-code", json={
-            "email": "person@example.com",
-            "code": "wrong!",
-        })
-        assert response.status_code == 401
+    reset_token = parse_qs(urlparse(sent_links[0]).fragment)["reset_token"][0]
     with client.application.app_context():
-        assert EmailChallenge.query.count() == 0
-
-    client.post("/api/auth/forgot-password", json={"email": "person@example.com"})
-    with client.application.app_context():
-        challenge = EmailChallenge.query.one()
-        challenge.expires_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=1)
+        grant = PasswordResetGrant.query.one()
+        grant.expires_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=1)
         db.session.commit()
-    expired = client.post("/api/auth/verify-reset-code", json={
-        "email": "person@example.com",
-        "code": sent_codes[1],
+    expired = client.post("/api/auth/reset-password", json={
+        "token": reset_token,
+        "password": "newsecurepass123",
+        "confirm_password": "newsecurepass123",
     })
     assert expired.status_code == 401
 
@@ -735,21 +604,43 @@ def test_domestic_user_cannot_access_another_users_appliance(client):
     assert response.status_code == 404
 
 
-def test_admin_manages_users_connections_and_settings(client, monkeypatch):
+def test_admin_manages_users_connections_and_settings(client):
     register(client, role="Domestic", email="managed@example.com")
     create_admin_session(client)
-    sent_codes = []
-    monkeypatch.setattr(app_module, "_send_auth_code", lambda email, purpose, code: sent_codes.append(code))
     login = client.post("/api/auth/login", json={
         "email": "admin@example.com",
         "password": "securepass123",
     })
-    assert login.status_code == 202
-    verified = client.post("/api/auth/login/verify", json={
-        "email": "admin@example.com",
-        "code": sent_codes[0],
+    assert login.status_code == 200
+
+    admins = client.get("/api/admin/system-admins")
+    assert admins.status_code == 200
+    assert [admin["email"] for admin in admins.get_json()] == ["admin@example.com"]
+    created_admin = client.post("/api/admin/system-admins", json={
+        "name": "Second Admin",
+        "email": "second-admin@example.com",
+        "password": "securepass123",
+        "confirm_password": "securepass123",
     })
-    assert verified.status_code == 200
+    assert created_admin.status_code == 201
+    assert created_admin.get_json()["role"] == "System Admin"
+    assert client.post("/api/admin/system-admins", json={
+        "name": "Duplicate Admin",
+        "email": "second-admin@example.com",
+        "password": "securepass123",
+        "confirm_password": "securepass123",
+    }).status_code == 409
+    with client.application.app_context():
+        admin_account = User.query.filter_by(email="second-admin@example.com").one()
+        assert admin_account.password_hash != "securepass123"
+        assert admin_account.is_active is True
+    with client.application.test_client() as second_admin_client:
+        second_admin_login = second_admin_client.post("/api/auth/login", json={
+            "email": "second-admin@example.com",
+            "password": "securepass123",
+        })
+        assert second_admin_login.status_code == 200
+        assert second_admin_login.get_json()["role"] == "System Admin"
 
     users = client.get("/api/admin/users")
     assert users.status_code == 200
@@ -802,11 +693,62 @@ def test_admin_connections_hide_private_ips_and_include_device_status(client):
 def test_admin_routes_reject_non_admin_users(client):
     register(client)
     assert client.get("/api/admin/users").status_code == 403
+    assert client.get("/api/admin/system-admins").status_code == 403
+    assert client.post("/api/admin/accounts", json={}).status_code == 403
+    assert client.post("/api/admin/system-admins", json={
+        "name": "Unauthorized Admin",
+        "email": "unauthorized@example.com",
+        "password": "securepass123",
+        "confirm_password": "securepass123",
+    }).status_code == 403
     assert client.get("/api/admin/connections").status_code == 403
     assert client.put("/api/admin/settings", json={"hardware_poll_timeout": 1.5}).status_code == 403
 
 
-def test_system_admin_is_created_only_by_operator_cli(client, monkeypatch):
+def test_system_admin_can_create_all_account_types(client):
+    create_admin_session(client)
+    accounts = [
+        {
+            "name": "Domestic Account",
+            "email": "new-domestic@example.com",
+            "phone_number": "9876543210",
+            "password": "securepass123",
+            "confirm_password": "securepass123",
+            "role": "Domestic",
+        },
+        {
+            "name": "Enterprise Account",
+            "email": "new-enterprise@example.com",
+            "phone_number": "9876543211",
+            "password": "securepass123",
+            "confirm_password": "securepass123",
+            "role": "Enterprise",
+        },
+        {
+            "name": "Admin Account",
+            "email": "new-admin@example.com",
+            "password": "securepass123",
+            "confirm_password": "securepass123",
+            "role": "System Admin",
+        },
+    ]
+
+    for payload in accounts:
+        response = client.post("/api/admin/accounts", json=payload)
+        assert response.status_code == 201
+        assert response.get_json()["role"] == payload["role"]
+
+    with client.application.app_context():
+        domestic = User.query.filter_by(email="new-domestic@example.com").one()
+        enterprise = User.query.filter_by(email="new-enterprise@example.com").one()
+        system_admin = User.query.filter_by(email="new-admin@example.com").one()
+        assert domestic.phone_number == "+919876543210"
+        assert enterprise.phone_number == "+919876543211"
+        assert enterprise.organization_id is not None
+        assert system_admin.phone_number is None
+
+
+def test_system_admin_can_be_created_by_operator_cli(client, monkeypatch):
     answers = iter(["VoltWise Admin", "admin@example.com", "securepass123", "securepass123"])
     monkeypatch.setattr(app_module.click, "prompt", lambda *args, **kwargs: next(answers))
 

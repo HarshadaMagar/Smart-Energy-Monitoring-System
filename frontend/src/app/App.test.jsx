@@ -41,7 +41,7 @@ test("opens and switches authentication modals", async () => {
   await user.click(screen.getByRole("button", { name: "New to VoltWise? Create account" }));
   expect(screen.getByRole("heading", { name: "Create account" })).toBeInTheDocument();
   expect(screen.getByText("User Type")).toBeInTheDocument();
-  expect(screen.queryByRole("option", { name: "System Admin" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "System Administrator" })).not.toBeInTheDocument();
 });
 
 test("registration uses a fixed +91 prefix and accepts only ten contact digits", async () => {
@@ -58,21 +58,14 @@ test("registration uses a fixed +91 prefix and accepts only ten contact digits",
   expect(phone).toHaveAttribute("maxLength", "10");
 });
 
-test("registration verifies email before opening the dashboard", async () => {
+test("registration creates an account and opens the dashboard without email verification", async () => {
   const fetchMock = vi.fn(async (url) => {
     const path = String(url);
     if (path.endsWith("/api/auth/me")) {
       return new Response(JSON.stringify({ error: "Authentication required" }), { status: 401 });
     }
-    if (path.endsWith("/api/auth/register/verify")) {
-      return new Response(JSON.stringify({ id: 8, name: "VoltWise User", role: "Domestic" }), { status: 200 });
-    }
     if (path.endsWith("/api/auth/register")) {
-      return new Response(JSON.stringify({
-        verification_required: true,
-        email: "person@example.com",
-        retry_after: 300,
-      }), { status: 202 });
+      return new Response(JSON.stringify({ id: 8, name: "VoltWise User", role: "Domestic" }), { status: 201 });
     }
     return new Response(JSON.stringify([]), { status: 200 });
   });
@@ -88,32 +81,20 @@ test("registration verifies email before opening the dashboard", async () => {
   await user.type(screen.getByLabelText("Password"), "securepass123");
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Create account" }));
 
-  expect(await screen.findByRole("heading", { name: "Verify your email" })).toBeInTheDocument();
-  expect(screen.getByText("Enter the 6-digit code sent to person@example.com to verify your account.")).toBeInTheDocument();
-  expect(within(screen.getByRole("group", { name: "Email verification code" })).getAllByRole("textbox")).toHaveLength(6);
-  expect(screen.queryByText("Domestic dashboard")).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /Resend code in [45]:\d{2}/ })).toBeDisabled();
-  await user.type(within(screen.getByRole("group", { name: "Email verification code" }))
-    .getByRole("textbox", { name: "Verification code digit 1 of 6" }), "123456");
-  await user.click(screen.getByRole("button", { name: "Verify email and create account" }));
-
   expect(await screen.findByText("Domestic dashboard")).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledWith(
-    expect.stringMatching(/\/api\/auth\/register\/verify$/),
-    expect.objectContaining({ body: JSON.stringify({ email: "person@example.com", code: "123456" }) }),
+    expect.stringMatching(/\/api\/auth\/register$/),
+    expect.objectContaining({ method: "POST" }),
   );
 });
 
-test("sign-in requires an emailed one-time code", async () => {
+test("sign-in opens the dashboard immediately after password authentication", async () => {
   const fetchMock = vi.fn(async (url) => {
     const path = String(url);
     if (path.endsWith("/api/auth/me")) {
       return new Response(JSON.stringify({ error: "Authentication required" }), { status: 401 });
     }
     if (path.endsWith("/api/auth/login")) {
-      return new Response(JSON.stringify({ verification_required: true, retry_after: 300 }), { status: 202 });
-    }
-    if (path.endsWith("/api/auth/login/verify")) {
       return new Response(JSON.stringify({ id: 1, name: "Home User", role: "Domestic" }), { status: 200 });
     }
     return new Response(JSON.stringify([]), { status: 200 });
@@ -127,16 +108,11 @@ test("sign-in requires an emailed one-time code", async () => {
   await user.type(screen.getByLabelText("Password"), "securepass123");
   await user.click(screen.getByRole("button", { name: "Continue" }));
 
-  const otpGroup = await screen.findByRole("group", { name: "Email verification code" });
-  expect(within(otpGroup).getAllByRole("textbox")).toHaveLength(6);
-  await user.type(within(otpGroup).getByRole("textbox", { name: "Verification code digit 1 of 6" }), "123456");
-  await user.click(screen.getByRole("button", { name: "Verify and sign in" }));
-
   expect(await screen.findByText("Domestic dashboard")).toBeInTheDocument();
   expect(screen.getByRole("contentinfo")).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledWith(
-    expect.stringMatching(/\/api\/auth\/login\/verify$/),
-    expect.objectContaining({ body: JSON.stringify({ email: "person@example.com", code: "123456" }) }),
+    expect.stringMatching(/\/api\/auth\/login$/),
+    expect.objectContaining({ method: "POST" }),
   );
 });
 
@@ -158,16 +134,17 @@ test("shows backend unavailability instead of advancing to a fake OTP step", asy
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Cannot reach the VoltWise backend. Start Flask and check VITE_API_BASE_URL.",
   );
-  expect(screen.queryByRole("group", { name: "Email verification code" })).not.toBeInTheDocument();
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(screen.queryByText("Domestic dashboard")).not.toBeInTheDocument();
 });
 
-test("password recovery verifies a code before resetting a confirmed password", async () => {
+test("password recovery accepts an emailed reset link without a code", async () => {
   const fetchMock = vi.fn(async (url) => {
     if (String(url).endsWith("/api/auth/me")) {
       return new Response(JSON.stringify({ error: "Authentication required" }), { status: 401 });
     }
-    if (String(url).endsWith("/api/auth/verify-reset-code")) {
-      return new Response(JSON.stringify({ reset_token: "one-time-reset-token" }), { status: 200 });
+    if (String(url).endsWith("/api/auth/forgot-password")) {
+      return new Response(JSON.stringify({ message: "If an active account exists, a password reset link has been sent. Check your email shortly." }), { status: 200 });
     }
     return new Response(JSON.stringify({ message: "ok" }), { status: 200 });
   });
@@ -178,12 +155,12 @@ test("password recovery verifies a code before resetting a confirmed password", 
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   await user.click(screen.getByRole("button", { name: "Forgot password?" }));
   await user.type(screen.getByLabelText("Email"), "person@example.com");
-  await user.click(screen.getByRole("button", { name: "Send verification code" }));
+  await user.click(screen.getByRole("button", { name: "Send reset link" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("password reset link has been sent");
 
-  const otpGroup = await screen.findByRole("group", { name: "Email verification code" });
-  expect(within(otpGroup).getAllByRole("textbox")).toHaveLength(6);
-  await user.type(within(otpGroup).getByRole("textbox", { name: "Verification code digit 1 of 6" }), "123456");
-  await user.click(screen.getByRole("button", { name: "Verify code" }));
+  cleanup();
+  window.history.replaceState({}, "", "/#reset_token=one-time-reset-token");
+  render(<App />);
   expect(await screen.findByLabelText("New password")).toBeInTheDocument();
   await user.type(screen.getByLabelText("New password"), "newsecurepass123");
   await user.type(screen.getByLabelText("Confirm password"), "newsecurepass123");
@@ -202,6 +179,73 @@ test("password recovery verifies a code before resetting a confirmed password", 
       }),
     }),
   );
+});
+
+test("System Administrators can create additional admins from the protected dashboard", async () => {
+  const admins = [{ id: 1, name: "Primary Admin", email: "admin@example.com" }];
+  const fetchMock = vi.fn(async (url, options = {}) => {
+    const path = String(url);
+    if (path.endsWith("/api/auth/me")) {
+      return new Response(JSON.stringify({ error: "Authentication required" }), { status: 401 });
+    }
+    if (path.endsWith("/api/auth/login")) {
+      return new Response(JSON.stringify({ id: 1, name: "Primary Admin", role: "System Admin" }), { status: 200 });
+    }
+    if (path.endsWith("/api/admin/accounts") && options.method === "POST") {
+      const body = JSON.parse(options.body);
+      if (body.role === "System Admin") {
+        admins.push({ id: 2, name: body.name, email: body.email });
+      }
+      return new Response(JSON.stringify({
+        id: 2,
+        name: body.name,
+        email: body.email,
+        role: body.role,
+      }), { status: 201 });
+    }
+    if (path.endsWith("/api/admin/system-admins")) {
+      return new Response(JSON.stringify(admins), { status: 200 });
+    }
+    if (path.endsWith("/api/admin/settings")) {
+      return new Response(JSON.stringify({ hardware_poll_timeout: 1.5, hardware_endpoint_path: "/json" }), { status: 200 });
+    }
+    return new Response(JSON.stringify([]), { status: 200 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("heading", { name: /Monitor electricity/i });
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await user.type(screen.getByLabelText("Email"), "admin@example.com");
+  await user.type(screen.getByLabelText("Password"), "securepass123");
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+
+  await screen.findByRole("heading", { name: "System Administrator accounts" });
+  await user.selectOptions(screen.getByLabelText("Account type"), "System Admin");
+  expect(screen.queryByLabelText("Contact number")).not.toBeInTheDocument();
+  await user.type(screen.getByLabelText("Name"), "Second Admin");
+  await user.type(screen.getByLabelText("Email"), "second-admin@example.com");
+  await user.type(screen.getByLabelText("Password"), "securepass123");
+  await user.type(screen.getByLabelText("Confirm password"), "securepass123");
+  await user.click(screen.getByRole("button", { name: "Create account" }));
+
+  expect(await screen.findByText("Account created.")).toBeInTheDocument();
+  expect(screen.getByText("second-admin@example.com")).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringMatching(/\/api\/admin\/accounts$/),
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({
+        name: "Second Admin",
+        email: "second-admin@example.com",
+        phone_number: "",
+        password: "securepass123",
+        confirm_password: "securepass123",
+        role: "System Admin",
+      }),
+    }),
+  );
+
 });
 
 test("contact form displays configurable links and sends messages to the backend", async () => {
@@ -378,6 +422,9 @@ test("renders the System Admin dashboard contract without exposing hardware IPs"
     }
     if (path.endsWith("/api/admin/users")) {
       return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (path.endsWith("/api/admin/system-admins")) {
+      return new Response(JSON.stringify([{ id: 3, name: "Admin", email: "admin@example.com" }]), { status: 200 });
     }
     if (path.endsWith("/api/admin/connections")) {
       return new Response(JSON.stringify([{

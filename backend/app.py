@@ -13,6 +13,7 @@ from email.message import EmailMessage
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
+from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import click
@@ -25,17 +26,11 @@ from sqlalchemy import inspect, select, text
 from sqlalchemy.dialects.mysql import BIGINT
 from werkzeug.security import check_password_hash, generate_password_hash
 
-if __package__:
-    from .email_verification import create_registration_blueprint
-else:
-    from email_verification import create_registration_blueprint
-
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 db = SQLAlchemy()
 ID_TYPE = BIGINT(unsigned=True).with_variant(db.Integer, "sqlite")
 PUBLIC_ROLES = {"Domestic", "Enterprise"}
-OTP_RESEND_COOLDOWN_SECONDS = 5 * 60
 ZERO_READING = {
     "voltage": 0,
     "current": 0,
@@ -72,18 +67,6 @@ class User(db.Model):
     organization = db.relationship("Organization")
 
 
-class EmailChallenge(db.Model):
-    __tablename__ = "email_challenges"
-
-    id = db.Column(ID_TYPE, primary_key=True)
-    email = db.Column(db.String(255), nullable=False, index=True)
-    purpose = db.Column(db.String(32), nullable=False)
-    code_hash = db.Column(db.String(64), nullable=False)
-    expires_at = db.Column(db.DateTime, nullable=False)
-    sent_at = db.Column(db.DateTime)
-    attempts = db.Column(db.Integer, nullable=False, default=0)
-
-
 class PasswordResetGrant(db.Model):
     __tablename__ = "password_reset_grants"
 
@@ -103,11 +86,6 @@ class ContactMessage(db.Model):
     subject = db.Column(db.String(160), nullable=False)
     message = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=_utcnow_naive)
-
-
-class EmailCodeCooldownError(Exception):
-    def __init__(self, retry_after):
-        self.retry_after = retry_after
 
 
 class Building(db.Model):
@@ -198,10 +176,6 @@ def _migrate_existing_schema():
         migrations.append("ALTER TABLE users ADD COLUMN phone_number VARCHAR(16)")
     if "email_verified" not in user_columns:
         migrations.append("ALTER TABLE users ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT 1")
-    challenge_columns = {column["name"] for column in inspector.get_columns("email_challenges")}
-    if "sent_at" not in challenge_columns:
-        migrations.append("ALTER TABLE email_challenges ADD COLUMN sent_at DATETIME")
-        migrations.append("DELETE FROM email_challenges")
     if db.engine.dialect.name == "sqlite":
         appliance_columns = {column["name"] for column in inspector.get_columns("appliances")}
         if "organization_id" not in user_columns:
@@ -218,7 +192,7 @@ def _migrate_existing_schema():
                 connection.execute(text(statement))
 
 
-def _send_auth_code(email, purpose, code):
+def _send_password_reset_link(email, reset_url):
     config = current_app.config
     host = config.get("SMTP_HOST")
     sender = config.get("SMTP_FROM")
@@ -231,12 +205,13 @@ def _send_auth_code(email, purpose, code):
         raise RuntimeError("Set both SMTP_USER and SMTP_PASSWORD, or leave both empty.")
 
     message = EmailMessage()
-    message["Subject"] = "Your VoltWise verification code"
+    message["Subject"] = "Reset your VoltWise password"
     message["From"] = sender
     message["To"] = email
     message.set_content(
-        f"Your VoltWise {purpose} verification code is {code}. "
-        "It expires in 5 minutes. If you did not request this, ignore this email."
+        "Use the following one-time link to reset your VoltWise password. "
+        "It expires in 15 minutes. If you did not request this, ignore this email.\n\n"
+        f"{reset_url}"
     )
 
     port = int(config.get("SMTP_PORT", 587))
@@ -256,71 +231,12 @@ def _send_auth_code(email, purpose, code):
             server.send_message(message)
 
 
-def _email_code_hash(code):
+def _reset_token_hash(token):
     return hmac.new(
         current_app.config["SECRET_KEY"].encode("utf-8"),
-        code.encode("ascii"),
+        token.encode("ascii"),
         hashlib.sha256,
     ).hexdigest()
-
-
-def _issue_email_challenge(email, purpose):
-    now = _utcnow_naive()
-    existing = db.session.scalar(
-        select(EmailChallenge).where(
-            EmailChallenge.email == email,
-            EmailChallenge.purpose == purpose,
-        )
-    )
-    if existing and existing.sent_at:
-        elapsed = (now - existing.sent_at).total_seconds()
-        if elapsed < OTP_RESEND_COOLDOWN_SECONDS:
-            raise EmailCodeCooldownError(max(1, OTP_RESEND_COOLDOWN_SECONDS - int(elapsed)))
-
-    code = f"{secrets.randbelow(1_000_000):06d}"
-    _send_auth_code(email, purpose, code)
-    db.session.execute(
-        db.delete(EmailChallenge).where(
-            EmailChallenge.email == email,
-            EmailChallenge.purpose == purpose,
-        )
-    )
-    db.session.add(EmailChallenge(
-        email=email,
-        purpose=purpose,
-        code_hash=_email_code_hash(code),
-        expires_at=now + timedelta(minutes=5),
-        sent_at=now,
-    ))
-    db.session.commit()
-
-
-def _consume_email_challenge(email, purpose, code):
-    challenge = db.session.scalar(
-        select(EmailChallenge).where(
-            EmailChallenge.email == email,
-            EmailChallenge.purpose == purpose,
-        )
-    )
-    if not challenge:
-        return False
-    if challenge.expires_at <= _utcnow_naive() or challenge.attempts >= 5:
-        db.session.delete(challenge)
-        db.session.commit()
-        return False
-
-    if not re.fullmatch(r"[0-9]{6}", code) or not hmac.compare_digest(
-        challenge.code_hash,
-        _email_code_hash(code),
-    ):
-        challenge.attempts += 1
-        if challenge.attempts >= 5:
-            db.session.delete(challenge)
-        db.session.commit()
-        return False
-
-    db.session.delete(challenge)
-    return True
 
 
 def _valid_email(value):
@@ -422,6 +338,10 @@ def create_app(test_config=None):
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=7)
+    app.config["FRONTEND_ORIGIN"] = test_config.get(
+        "FRONTEND_ORIGIN",
+        os.getenv("FRONTEND_ORIGIN", "http://127.0.0.1:5173"),
+    ).rstrip("/")
     app.config["SMTP_HOST"] = test_config.get("SMTP_HOST", os.getenv("SMTP_HOST"))
     app.config["SMTP_PORT"] = test_config.get("SMTP_PORT", os.getenv("SMTP_PORT", "587"))
     app.config["SMTP_USER"] = test_config.get("SMTP_USER", os.getenv("SMTP_USER"))
@@ -440,31 +360,19 @@ def create_app(test_config=None):
     CORS(
         app,
         supports_credentials=True,
-        origins=os.getenv("FRONTEND_ORIGIN", "http://127.0.0.1:5173"),
+        origins=app.config["FRONTEND_ORIGIN"],
     )
 
     with app.app_context():
         db.create_all()
         _migrate_existing_schema()
 
-    app.register_blueprint(create_registration_blueprint(
-        db=db,
-        user_model=User,
-        organization_model=Organization,
-        public_roles=PUBLIC_ROLES,
-        email_is_valid=_valid_email,
-        issue_email_challenge=_issue_email_challenge,
-        consume_email_challenge=_consume_email_challenge,
-        cooldown_error=EmailCodeCooldownError,
-        resend_cooldown_seconds=OTP_RESEND_COOLDOWN_SECONDS,
-    ))
-
     def current_user():
         user_id = session.get("user_id")
         if not user_id:
             return None
         user = db.session.scalar(select(User).where(User.id == user_id))
-        return user if user and user.is_active and user.email_verified else None
+        return user if user and user.is_active else None
 
     def role_required(*roles):
         def decorator(function):
@@ -629,6 +537,46 @@ def create_app(test_config=None):
     def health():
         return jsonify({"status": "ok"})
 
+    @app.post("/api/auth/register")
+    def register():
+        data = request.get_json(silent=True) or {}
+        name = str(data.get("name", "")).strip()
+        email = str(data.get("email", "")).strip().lower()
+        phone_number = str(data.get("phone_number", "")).strip()
+        password = str(data.get("password", ""))
+        role = str(data.get("role", "")).strip()
+
+        if not name or not email or not password or role not in PUBLIC_ROLES:
+            return jsonify({"error": "Name, email, password, and a valid role are required"}), 400
+        if not _valid_email(email):
+            return jsonify({"error": "Enter a valid email address"}), 400
+        if len(phone_number) != 10 or not phone_number.isascii() or not phone_number.isdigit():
+            return jsonify({"error": "Contact number must contain exactly 10 digits"}), 400
+        if len(password) < 8:
+            return jsonify({"error": "Password must be at least 8 characters"}), 400
+        if db.session.scalar(select(User).where(User.email == email)):
+            return jsonify({"error": "An account with that email already exists"}), 409
+
+        organization = Organization(name=f"{name}'s organization") if role == "Enterprise" else None
+        if organization:
+            db.session.add(organization)
+            db.session.flush()
+        user = User(
+            name=name,
+            email=email,
+            phone_number=f"+91{phone_number}",
+            password_hash=generate_password_hash(password),
+            role=role,
+            organization_id=organization.id if organization else None,
+            is_active=True,
+            email_verified=True,
+        )
+        db.session.add(user)
+        db.session.commit()
+        session.permanent = True
+        session["user_id"] = user.id
+        return jsonify({"id": user.id, "name": user.name, "email": user.email, "role": user.role}), 201
+
     @app.post("/api/auth/login")
     def login():
         data = request.get_json(silent=True) or {}
@@ -640,41 +588,12 @@ def create_app(test_config=None):
         if (
             not user
             or not user.is_active
-            or not user.email_verified
             or not check_password_hash(user.password_hash, password)
         ):
             return jsonify({"error": "Invalid email or password"}), 401
 
-        try:
-            _issue_email_challenge(email, "login")
-        except EmailCodeCooldownError as error:
-            return jsonify({
-                "error": f"Request another code in {error.retry_after} seconds.",
-                "retry_after": error.retry_after,
-            }), 429
-        except (RuntimeError, OSError, smtplib.SMTPException, ValueError):
-            current_app.logger.exception("Unable to send login verification email")
-            return jsonify({"error": "Unable to send a verification email. Check the email server settings and try again."}), 503
-        return jsonify({
-            "verification_required": True,
-            "email": email,
-            "retry_after": OTP_RESEND_COOLDOWN_SECONDS,
-        }), 202
-
-    @app.post("/api/auth/login/verify")
-    def verify_login():
-        data = request.get_json(silent=True) or {}
-        email = str(data.get("email", "")).strip().lower()
-        code = str(data.get("code", "")).strip()
-        if not _valid_email(email):
-            return jsonify({"error": "Enter a valid email address"}), 400
-        if not _consume_email_challenge(email, "login", code):
-            return jsonify({"error": "The verification code is invalid or expired"}), 401
-
-        user = db.session.scalar(select(User).where(User.email == email))
-        if not user or not user.is_active or not user.email_verified:
-            db.session.commit()
-            return jsonify({"error": "Invalid email or password"}), 401
+        if not user.email_verified:
+            user.email_verified = True
         session.permanent = True
         session["user_id"] = user.id
         db.session.commit()
@@ -690,47 +609,39 @@ def create_app(test_config=None):
         user = db.session.scalar(select(User).where(
             User.email == email,
             User.is_active.is_(True),
-            User.email_verified.is_(True),
         ))
         if user:
-            try:
-                _issue_email_challenge(email, "password reset")
-            except EmailCodeCooldownError:
-                pass
-            except (RuntimeError, OSError, smtplib.SMTPException, ValueError):
-                current_app.logger.exception("Unable to send password reset email")
+            now = _utcnow_naive()
+            existing_grant = db.session.scalar(select(PasswordResetGrant).where(
+                PasswordResetGrant.email == email,
+                PasswordResetGrant.expires_at > now,
+            ))
+            if not existing_grant:
+                token = secrets.token_urlsafe(32)
+                db.session.execute(db.delete(PasswordResetGrant).where(
+                    PasswordResetGrant.email == email,
+                ))
+                db.session.add(PasswordResetGrant(
+                    email=email,
+                    token_hash=_reset_token_hash(token),
+                    expires_at=now + timedelta(minutes=15),
+                ))
+                db.session.commit()
+                reset_url = (
+                    f"{current_app.config['FRONTEND_ORIGIN']}/"
+                    f"#reset_token={quote(token, safe='')}"
+                )
+                try:
+                    _send_password_reset_link(email, reset_url)
+                except (RuntimeError, OSError, smtplib.SMTPException, ValueError):
+                    current_app.logger.exception("Unable to send password reset email")
+                    db.session.execute(db.delete(PasswordResetGrant).where(
+                        PasswordResetGrant.email == email,
+                    ))
+                    db.session.commit()
         return jsonify({
-            "message": "If an active account exists, a verification code has been sent. Check your email shortly."
+            "message": "If an active account exists, a password reset link has been sent. Check your email shortly."
         })
-
-    @app.post("/api/auth/verify-reset-code")
-    def verify_reset_code():
-        data = request.get_json(silent=True) or {}
-        email = str(data.get("email", "")).strip().lower()
-        code = str(data.get("code", "")).strip()
-        if not _valid_email(email):
-            return jsonify({"error": "Enter a valid email address"}), 400
-        if not _consume_email_challenge(email, "password reset", code):
-            return jsonify({"error": "The verification code is invalid or expired"}), 401
-
-        user = db.session.scalar(select(User).where(
-            User.email == email,
-            User.is_active.is_(True),
-            User.email_verified.is_(True),
-        ))
-        if not user:
-            db.session.commit()
-            return jsonify({"error": "The verification code is invalid or expired"}), 401
-
-        token = secrets.token_urlsafe(32)
-        db.session.execute(db.delete(PasswordResetGrant).where(PasswordResetGrant.email == email))
-        db.session.add(PasswordResetGrant(
-            email=email,
-            token_hash=_email_code_hash(token),
-            expires_at=_utcnow_naive() + timedelta(minutes=5),
-        ))
-        db.session.commit()
-        return jsonify({"reset_token": token})
 
     @app.post("/api/auth/reset-password")
     def reset_password():
@@ -745,9 +656,9 @@ def create_app(test_config=None):
 
         grant = db.session.scalar(
             select(PasswordResetGrant).where(
-                PasswordResetGrant.token_hash == _email_code_hash(token),
+                PasswordResetGrant.token_hash == _reset_token_hash(token),
             )
-        ) if token else None
+        ) if re.fullmatch(r"[A-Za-z0-9_-]{43}", token) else None
         if not grant or grant.expires_at <= _utcnow_naive():
             if grant:
                 db.session.delete(grant)
@@ -1138,8 +1049,109 @@ def create_app(test_config=None):
             "email": item.email,
             "role": item.role,
             "is_active": item.is_active,
-            "email_verified": item.email_verified,
         } for item in users])
+
+    @app.get("/api/admin/system-admins")
+    @role_required("System Admin")
+    def admin_system_admins(admin_user):
+        admins = db.session.scalars(
+            select(User)
+            .where(User.role == "System Admin")
+            .order_by(User.id)
+        )
+        return jsonify([{
+            "id": item.id,
+            "name": item.name,
+            "email": item.email,
+        } for item in admins])
+
+    @app.post("/api/admin/system-admins")
+    @role_required("System Admin")
+    def create_system_admin_account(admin_user):
+        data = request.get_json(silent=True) or {}
+        name = str(data.get("name", "")).strip()
+        email = str(data.get("email", "")).strip().lower()
+        password = str(data.get("password", ""))
+        confirm_password = str(data.get("confirm_password", ""))
+
+        if not name or len(name) > 120:
+            return jsonify({"error": "Admin name is required and must be at most 120 characters"}), 400
+        if not _valid_email(email) or len(email) > 255:
+            return jsonify({"error": "Enter a valid email address"}), 400
+        if len(password) < 8:
+            return jsonify({"error": "Password must be at least 8 characters"}), 400
+        if password != confirm_password:
+            return jsonify({"error": "Passwords do not match"}), 400
+        if db.session.scalar(select(User).where(User.email == email)):
+            return jsonify({"error": "An account with that email already exists"}), 409
+
+        admin_account = User(
+            name=name,
+            email=email,
+            password_hash=generate_password_hash(password),
+            role="System Admin",
+            is_active=True,
+            email_verified=True,
+        )
+        db.session.add(admin_account)
+        db.session.commit()
+        return jsonify({
+            "id": admin_account.id,
+            "name": admin_account.name,
+            "email": admin_account.email,
+            "role": admin_account.role,
+        }), 201
+
+    @app.post("/api/admin/accounts")
+    @role_required("System Admin")
+    def create_admin_managed_account(admin_user):
+        data = request.get_json(silent=True) or {}
+        name = str(data.get("name", "")).strip()
+        email = str(data.get("email", "")).strip().lower()
+        phone_number = str(data.get("phone_number", "")).strip()
+        password = str(data.get("password", ""))
+        confirm_password = str(data.get("confirm_password", ""))
+        role = str(data.get("role", "")).strip()
+
+        if not name or len(name) > 120:
+            return jsonify({"error": "Name is required and must be at most 120 characters"}), 400
+        if not _valid_email(email) or len(email) > 255:
+            return jsonify({"error": "Enter a valid email address"}), 400
+        if role not in {"Domestic", "Enterprise", "System Admin"}:
+            return jsonify({"error": "Choose a valid account type"}), 400
+        if role in PUBLIC_ROLES and (
+            len(phone_number) != 10 or not phone_number.isascii() or not phone_number.isdigit()
+        ):
+            return jsonify({"error": "Contact number must contain exactly 10 digits"}), 400
+        if len(password) < 8:
+            return jsonify({"error": "Password must be at least 8 characters"}), 400
+        if password != confirm_password:
+            return jsonify({"error": "Passwords do not match"}), 400
+        if db.session.scalar(select(User).where(User.email == email)):
+            return jsonify({"error": "An account with that email already exists"}), 409
+
+        organization = Organization(name=f"{name}'s organization") if role == "Enterprise" else None
+        if organization:
+            db.session.add(organization)
+            db.session.flush()
+        account = User(
+            name=name,
+            email=email,
+            phone_number=f"+91{phone_number}" if phone_number else None,
+            password_hash=generate_password_hash(password),
+            role=role,
+            organization_id=organization.id if organization else None,
+            is_active=True,
+            email_verified=True,
+        )
+        db.session.add(account)
+        db.session.commit()
+        return jsonify({
+            "id": account.id,
+            "name": account.name,
+            "email": account.email,
+            "role": account.role,
+        }), 201
 
     @app.patch("/api/admin/users/<int:user_id>")
     @role_required("System Admin")
@@ -1158,8 +1170,6 @@ def create_app(test_config=None):
         if "is_active" in data:
             if not isinstance(data["is_active"], bool):
                 return jsonify({"error": "is_active must be a boolean"}), 400
-            if data["is_active"] and not user.email_verified:
-                return jsonify({"error": "The user's email must be verified before activation"}), 400
             user.is_active = data["is_active"]
         db.session.commit()
         return jsonify({"id": user.id, "name": user.name, "email": user.email, "role": user.role, "is_active": user.is_active})

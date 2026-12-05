@@ -1,16 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../../services/api";
-import RegistrationVerification from "../email-verification/RegistrationVerification";
-import OtpCodeInput from "../email-verification/OtpCodeInput";
-import { OTP_RESEND_COOLDOWN_SECONDS } from "../email-verification/constants";
-
-function formatCountdown(seconds) {
-  const minutes = Math.floor(seconds / 60);
-  const remainingSeconds = String(seconds % 60).padStart(2, "0");
-  return `${minutes}:${remainingSeconds}`;
-}
 
 export default function AuthModal({ mode, setMode, close, onAuth }) {
+  const resetToken = new URLSearchParams(window.location.hash.slice(1)).get("reset_token") || "";
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -18,21 +10,19 @@ export default function AuthModal({ mode, setMode, close, onAuth }) {
     password: "",
     confirmPassword: "",
     role: "Domestic",
+    resetToken,
   });
-  const [step, setStep] = useState("credentials");
+  const [step, setStep] = useState(resetToken ? "new-password" : "credentials");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPasswords, setShowPasswords] = useState(false);
-  const [resendSeconds, setResendSeconds] = useState(0);
 
   useEffect(() => {
-    if (!resendSeconds) return undefined;
-    const timer = window.setInterval(() => {
-      setResendSeconds((seconds) => Math.max(0, seconds - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [resendSeconds]);
+    if (resetToken) {
+      window.history.replaceState({}, "", `${window.location.pathname}${window.location.search}`);
+    }
+  }, [resetToken]);
 
   function update(event) {
     const { name, value } = event.target;
@@ -42,51 +32,13 @@ export default function AuthModal({ mode, setMode, close, onAuth }) {
     });
   }
 
-  function updateCode(value) {
-    setForm((currentForm) => ({ ...currentForm, code: value }));
-  }
-
   function changeMode(nextMode) {
     setMode(nextMode);
     setStep("credentials");
     setError("");
     setNotice("");
-    setResendSeconds(0);
     setShowPasswords(false);
-    setForm({ ...form, password: "" });
-  }
-
-  async function resendCode() {
-    setLoading(true);
-    setError("");
-    let cooldownSeconds = OTP_RESEND_COOLDOWN_SECONDS;
-    try {
-      if (step === "verify-registration") {
-        await api("/api/auth/register/resend", {
-          method: "POST",
-          body: JSON.stringify({ email: form.email }),
-        });
-        setNotice("If a registration is awaiting verification, a new code has been sent.");
-      } else if (step === "verify-login") {
-        const result = await api("/api/auth/login", {
-          method: "POST",
-          body: JSON.stringify({ email: form.email, password: form.password }),
-        });
-        cooldownSeconds = result.retry_after || OTP_RESEND_COOLDOWN_SECONDS;
-        setNotice("A new sign-in code has been sent to your email.");
-      } else {
-        await api("/api/auth/forgot-password", {
-          method: "POST",
-          body: JSON.stringify({ email: form.email }),
-        });
-        setNotice("If an active account exists, the request was accepted. Check your email shortly.");
-      }
-      setResendSeconds(cooldownSeconds);
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setLoading(false);
-    }
+    setForm({ ...form, password: "", confirmPassword: "", resetToken: "" });
   }
 
   async function submit(event) {
@@ -99,27 +51,7 @@ export default function AuthModal({ mode, setMode, close, onAuth }) {
     setError("");
     setNotice("");
     try {
-      if (step === "verify-registration") {
-        const user = await api("/api/auth/register/verify", {
-          method: "POST",
-          body: JSON.stringify({ email: form.email, code: form.code }),
-        });
-        onAuth(user);
-      } else if (step === "verify-login") {
-        const user = await api("/api/auth/login/verify", {
-          method: "POST",
-          body: JSON.stringify({ email: form.email, code: form.code }),
-        });
-        onAuth(user);
-      } else if (step === "verify-reset-code") {
-        const result = await api("/api/auth/verify-reset-code", {
-          method: "POST",
-          body: JSON.stringify({ email: form.email, code: form.code }),
-        });
-        setForm({ ...form, resetToken: result.reset_token, code: "", password: "", confirmPassword: "" });
-        setStep("new-password");
-        setShowPasswords(false);
-      } else if (step === "new-password") {
+      if (step === "new-password") {
         await api("/api/auth/reset-password", {
           method: "POST",
           body: JSON.stringify({
@@ -131,24 +63,19 @@ export default function AuthModal({ mode, setMode, close, onAuth }) {
         changeMode("login");
         setNotice("Password reset successfully. Sign in with your new password.");
       } else if (mode === "forgot") {
-        await api("/api/auth/forgot-password", {
+        const result = await api("/api/auth/forgot-password", {
           method: "POST",
           body: JSON.stringify({ email: form.email }),
         });
-        setForm({ ...form, password: "", code: "" });
-        setStep("verify-reset-code");
-        setResendSeconds(OTP_RESEND_COOLDOWN_SECONDS);
-        setNotice("If an active account exists, the request was accepted. Check your email shortly.");
+        setNotice(result.message);
       } else if (mode === "login") {
-        const result = await api("/api/auth/login", {
+        const user = await api("/api/auth/login", {
           method: "POST",
           body: JSON.stringify({ email: form.email, password: form.password }),
         });
-        setStep("verify-login");
-        setResendSeconds(result.retry_after || OTP_RESEND_COOLDOWN_SECONDS);
-        setNotice("A verification code has been sent to your email.");
+        onAuth(user);
       } else {
-        const result = await api("/api/auth/register", {
+        const user = await api("/api/auth/register", {
           method: "POST",
           body: JSON.stringify({
             name: form.name,
@@ -158,9 +85,7 @@ export default function AuthModal({ mode, setMode, close, onAuth }) {
             role: form.role,
           }),
         });
-        setStep("verify-registration");
-        setResendSeconds(result.retry_after || OTP_RESEND_COOLDOWN_SECONDS);
-        setNotice(`A verification code has been sent to ${result.email || form.email}.`);
+        onAuth(user);
       }
     } catch (submissionError) {
       setError(submissionError.message);
@@ -181,28 +106,12 @@ export default function AuthModal({ mode, setMode, close, onAuth }) {
         <button className="modal-close" type="button" aria-label="Close" onClick={close}>×</button>
         <p className="eyebrow">Welcome to VoltWise</p>
         <h2 id="auth-title">
-          {step === "verify-registration" || step === "verify-login" || step === "verify-reset-code" ? "Verify your email"
-            : step === "new-password" ? "Reset password"
-              : mode === "register" ? "Create account"
-                : mode === "forgot" ? "Forgot password" : "Sign in"}
+          {step === "new-password" ? "Reset password"
+            : mode === "register" ? "Create account"
+              : mode === "forgot" ? "Forgot password" : "Sign in"}
         </h2>
         <form onSubmit={submit}>
-          {step === "verify-registration" ? (
-            <RegistrationVerification
-              email={form.email}
-              code={form.code || ""}
-              onCodeChange={updateCode}
-            />
-          ) : step === "verify-login" || step === "verify-reset-code" ? (
-            <>
-              <p className="verification-hint">
-                {step === "verify-reset-code"
-                  ? "If an active account exists, enter the 6-digit code sent to your email."
-                  : `Enter the 6-digit code sent to ${form.email}.`}
-              </p>
-              <OtpCodeInput value={form.code || ""} onChange={updateCode} />
-            </>
-          ) : step === "new-password" ? (
+          {step === "new-password" ? (
             <>
               <label>
                 New password
@@ -248,8 +157,8 @@ export default function AuthModal({ mode, setMode, close, onAuth }) {
                 <label>
                   User Type
                   <select name="role" value={form.role} onChange={update}>
-                    <option>Domestic</option>
-                    <option>Enterprise</option>
+                    <option value="Domestic">Domestic</option>
+                    <option value="Enterprise">Enterprise</option>
                   </select>
                 </label>
               )}
@@ -259,19 +168,12 @@ export default function AuthModal({ mode, setMode, close, onAuth }) {
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="primary-button full" type="submit" disabled={loading}>
             {loading ? "Please wait…"
-              : step === "verify-registration" ? "Verify email and create account"
-                : step === "verify-login" ? "Verify and sign in"
-                  : step === "verify-reset-code" ? "Verify code"
-                    : step === "new-password" ? "Reset password"
-                      : mode === "register" ? "Create account"
-                        : mode === "forgot" ? "Send verification code" : "Continue"}
+              : step === "new-password" ? "Reset password"
+                : mode === "register" ? "Create account"
+                  : mode === "forgot" ? "Send reset link" : "Continue"}
           </button>
         </form>
-        {step === "verify-registration" || step === "verify-login" || step === "verify-reset-code" ? (
-          <button className="text-button" type="button" onClick={resendCode} disabled={loading || resendSeconds > 0}>
-            {resendSeconds > 0 ? `Resend code in ${formatCountdown(resendSeconds)}` : "Resend code"}
-          </button>
-        ) : mode === "login" ? (
+        {mode === "login" ? (
           <>
             <button className="text-button forgot-password-link" type="button" onClick={() => changeMode("forgot")}>Forgot password?</button>
             <button className="text-button" type="button" onClick={() => changeMode("register")}>New to VoltWise? Create account</button>

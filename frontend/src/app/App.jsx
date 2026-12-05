@@ -5,7 +5,9 @@ import LandingPage from "../pages/LandingPage";
 import { api } from "../services/api";
 
 export default function App() {
-  const [modal, setModal] = useState(null);
+  const [modal, setModal] = useState(() => (
+    new URLSearchParams(window.location.hash.slice(1)).has("reset_token") ? "forgot" : null
+  ));
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
 

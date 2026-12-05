@@ -82,20 +82,31 @@ function formatLastSeen(value) {
 
 export default function AdminDashboard({ user, onLogout }) {
   const [users, setUsers] = useState([]);
+  const [systemAdmins, setSystemAdmins] = useState([]);
   const [connections, setConnections] = useState([]);
   const [settings, setSettings] = useState({ hardware_poll_timeout: 1.5, hardware_endpoint_path: "/json" });
+  const [newAdmin, setNewAdmin] = useState({
+    name: "",
+    email: "",
+    phoneNumber: "",
+    password: "",
+    confirmPassword: "",
+    role: "Domestic",
+  });
   const [trendRange, setTrendRange] = useState("1 Week");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   async function refresh() {
-    const [userItems, connectionItems, settingItems] = await Promise.all([
+    const [userItems, adminItems, connectionItems, settingItems] = await Promise.all([
       api("/api/admin/users"),
+      api("/api/admin/system-admins"),
       api("/api/admin/connections"),
       api("/api/admin/settings"),
     ]);
     setUsers(userItems);
+    setSystemAdmins(adminItems);
     setConnections(connectionItems);
     setSettings(settingItems);
   }
@@ -140,6 +151,37 @@ export default function AdminDashboard({ user, onLogout }) {
     }
   }
 
+  async function createAccount(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    try {
+      await api("/api/admin/accounts", {
+        method: "POST",
+        body: JSON.stringify({
+          name: newAdmin.name,
+          email: newAdmin.email,
+          phone_number: newAdmin.phoneNumber,
+          password: newAdmin.password,
+          confirm_password: newAdmin.confirmPassword,
+          role: newAdmin.role,
+        }),
+      });
+      setNewAdmin({
+        name: "",
+        email: "",
+        phoneNumber: "",
+        password: "",
+        confirmPassword: "",
+        role: "Domestic",
+      });
+      setNotice("Account created.");
+      await refresh();
+    } catch (createError) {
+      setError(createError.message);
+    }
+  }
+
   return (
     <main className="dashboard admin-dashboard" id="home">
       <aside className="admin-sidebar">
@@ -151,6 +193,7 @@ export default function AdminDashboard({ user, onLogout }) {
           <a href="#admin-overview">Dashboard</a>
           <a href="#admin-devices">Device</a>
           <a href="#admin-accounts">Accounts</a>
+          <a href="#admin-system-admins">System Admins</a>
           <a href="#admin-settings">Settings</a>
         </nav>
         <button className="admin-logout" type="button" onClick={onLogout}>Logout</button>
@@ -227,12 +270,12 @@ export default function AdminDashboard({ user, onLogout }) {
                   <tbody>{users.map((item) => (
                     <tr key={item.id}>
                       <td>{item.name}</td><td>{item.email}</td><td>{item.role}</td>
-                      <td>{!item.email_verified ? "Pending verification" : item.is_active ? "Active" : "Disabled"}</td>
-                      <td>{item.email_verified && (
+                      <td>{item.is_active ? "Active" : "Disabled"}</td>
+                      <td>
                         <button className="secondary-button small-button" onClick={() => updateUser(item.id, !item.is_active)}>
                           {item.is_active ? "Disable" : "Enable"}
                         </button>
-                      )}</td>
+                      </td>
                     </tr>
                   ))}</tbody>
                 </table>
@@ -250,6 +293,52 @@ export default function AdminDashboard({ user, onLogout }) {
                   onChange={(event) => setSettings({ ...settings, hardware_endpoint_path: event.target.value })} required />
               </label>
               <button className="primary-button">Save settings</button>
+            </form>
+          </section>
+          <section className="admin-management-grid" id="admin-system-admins">
+            <section className="panel-card">
+              <h2>System Administrator accounts</h2>
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead><tr><th>Name</th><th>Email</th></tr></thead>
+                  <tbody>{systemAdmins.map((admin) => (
+                    <tr key={admin.id}><td>{admin.name}</td><td>{admin.email}</td></tr>
+                  ))}</tbody>
+                </table>
+                {!systemAdmins.length && <p className="muted-copy">{loading ? "Loading accounts…" : "No System Administrator accounts."}</p>}
+              </div>
+            </section>
+            <form className="panel-card settings-form" onSubmit={createAccount}>
+              <h2>Create account</h2>
+              <label>Account type
+                <select value={newAdmin.role} onChange={(event) => setNewAdmin({ ...newAdmin, role: event.target.value })}>
+                  <option value="Domestic">Domestic</option>
+                  <option value="Enterprise">Enterprise</option>
+                  <option value="System Admin">System Administrator</option>
+                </select>
+              </label>
+              <label>Name
+                <input value={newAdmin.name} onChange={(event) => setNewAdmin({ ...newAdmin, name: event.target.value })} autoComplete="name" required maxLength={120} />
+              </label>
+              <label>Email
+                <input type="email" value={newAdmin.email} onChange={(event) => setNewAdmin({ ...newAdmin, email: event.target.value })} autoComplete="email" required maxLength={255} />
+              </label>
+              {newAdmin.role !== "System Admin" && (
+                <label>Contact number
+                  <span className="phone-input">
+                    <span aria-hidden="true">+91</span>
+                    <input type="tel" inputMode="numeric" autoComplete="tel-national" pattern="[0-9]{10}" maxLength={10} value={newAdmin.phoneNumber}
+                      onChange={(event) => setNewAdmin({ ...newAdmin, phoneNumber: event.target.value.replace(/\D/g, "").slice(0, 10) })} required />
+                  </span>
+                </label>
+              )}
+              <label>Password
+                <input type="password" value={newAdmin.password} onChange={(event) => setNewAdmin({ ...newAdmin, password: event.target.value })} autoComplete="new-password" required minLength={8} />
+              </label>
+              <label>Confirm password
+                <input type="password" value={newAdmin.confirmPassword} onChange={(event) => setNewAdmin({ ...newAdmin, confirmPassword: event.target.value })} autoComplete="new-password" required minLength={8} />
+              </label>
+              <button className="primary-button">Create account</button>
             </form>
           </section>
         </div>

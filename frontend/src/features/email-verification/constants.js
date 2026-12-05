@@ -1,1 +1,0 @@
-export const OTP_RESEND_COOLDOWN_SECONDS = 5 * 60;

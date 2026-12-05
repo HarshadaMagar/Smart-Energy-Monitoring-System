@@ -20,7 +20,6 @@ frontend/
       auth/                   Sign-in, registration, and password recovery UI
       contact/                Contact form
       dashboard/              Shared dashboard data
-      email-verification/     OTP entry and registration verification UI
     pages/
       home/                   Landing-page illustration
       *Dashboard.jsx          Domestic, Enterprise, Admin, and dashboard selector
@@ -89,9 +88,9 @@ The weekly summary uses Monday as the week start. `APP_TIMEZONE` defaults to UTC
 
 Enterprise accounts start with a private organization created at registration. Enterprise users can add buildings, rooms, and appliances. System Admin can disable or re-enable Domestic/Enterprise accounts and configure the hardware polling timeout and endpoint path.
 
-Registration requires email verification with a one-time code before the account is activated, plus a 10-digit Indian contact number (the `+91` prefix is added automatically). Registration, sign-in, and password recovery codes expire after 5 minutes and can be resent after a 5-minute cooldown. Configure `SMTP_HOST` and `SMTP_FROM` in the root `.env` to send codes; `SMTP_PORT` defaults to 587 with STARTTLS. Set `SMTP_USER` and `SMTP_PASSWORD` together when the server requires authentication, or set `SMTP_USE_SSL=true` for implicit TLS.
+Registration and sign-in do not require email verification. Registration still requires a 10-digit Indian contact number (the `+91` prefix is added automatically). Password recovery uses a one-time reset link sent by email; links expire after 15 minutes. Configure `SMTP_HOST` and `SMTP_FROM` in the root `.env` to send reset links; `SMTP_PORT` defaults to 587 with STARTTLS. Set `SMTP_USER` and `SMTP_PASSWORD` together when the server requires authentication, or set `SMTP_USE_SSL=true` for implicit TLS.
 
-Public registration creates Domestic or Enterprise accounts only. To provision a System Admin locally, run this from the `backend/` directory and follow the hidden-password prompts:
+Public registration creates Domestic or Enterprise accounts only. System Administrator accounts can be created from the protected dashboard or operator CLI, never through public sign-up. Provision the first System Admin locally with the command below. Signed-in System Admins can create Domestic, Enterprise, or additional System Admin accounts from the protected dashboard.
 
 ```powershell
 python -m flask --app app:create_app create-system-admin
