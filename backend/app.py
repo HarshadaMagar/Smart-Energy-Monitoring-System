@@ -335,6 +335,10 @@ def create_app(test_config=None):
         or os.getenv("DATABASE_URL")
         or f"sqlite:///{Path(app.root_path).parent / 'voltwise.db'}"
     )
+    app.config["HARDWARE_ENDPOINT_PATH"] = test_config.get(
+        "HARDWARE_ENDPOINT_PATH",
+        os.getenv("HARDWARE_ENDPOINT_PATH") or "/json",
+    )
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=7)
@@ -352,15 +356,23 @@ def create_app(test_config=None):
         app.config["APP_TIMEZONE"] = ZoneInfo(os.getenv("APP_TIMEZONE", "UTC"))
     except ZoneInfoNotFoundError as error:
         raise RuntimeError("APP_TIMEZONE must be a valid IANA timezone") from error
+
     app.config["HARDWARE_IPS"] = _parse_hardware_ip_config(
-        test_config.get("HARDWARE_IPS_JSON", os.getenv("HARDWARE_IPS_JSON", "{}"))
+        test_config.get(
+            "HARDWARE_IPS_JSON",
+            os.getenv("HARDWARE_IPS_JSON", "{}")
+        )
     )
 
     db.init_app(app)
+
     CORS(
         app,
+        origins=[
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ],
         supports_credentials=True,
-        origins=app.config["FRONTEND_ORIGIN"],
     )
 
     with app.app_context():
@@ -458,7 +470,7 @@ def create_app(test_config=None):
     def hardware_endpoint_path():
         path = setting_value(
             "hardware_endpoint_path",
-            os.getenv("HARDWARE_ENDPOINT_PATH", "/json"),
+            app.config["HARDWARE_ENDPOINT_PATH"],
         )
         if not re.fullmatch(r"/[A-Za-z0-9/_-]*", path) or path.startswith("//"):
             raise RuntimeError("Configured hardware endpoint path is invalid")
@@ -582,12 +594,16 @@ def create_app(test_config=None):
         data = request.get_json(silent=True) or {}
         email = str(data.get("email", "")).strip().lower()
         password = str(data.get("password", ""))
+        role = str(data.get("role", "")).strip()
         if not _valid_email(email):
             return jsonify({"error": "Enter a valid email address"}), 400
+        if role and role not in {"Domestic", "Enterprise", "System Admin"}:
+            return jsonify({"error": "Choose a valid account type"}), 400
         user = db.session.scalar(select(User).where(User.email == email))
         if (
             not user
             or not user.is_active
+            or (role and user.role != role)
             or not check_password_hash(user.password_hash, password)
         ):
             return jsonify({"error": "Invalid email or password"}), 401
@@ -764,7 +780,11 @@ def create_app(test_config=None):
         if not appliance:
             return jsonify({"error": "Appliance not found"}), 404
         data = request.get_json(silent=True) or {}
-        hardware_ip = data.get("hardware_ip") if "hardware_ip" in data else configured_hardware_ip(appliance)
+        hardware_ip = (
+            data.get("hardware_ip")
+            if "hardware_ip" in data
+            else configured_hardware_ip(appliance)
+        )
         address = _private_hardware_ip(str(hardware_ip or "").strip())
         if not address:
             return jsonify({"error": "No valid private hardware IP is configured for this appliance"}), 400
@@ -1264,6 +1284,7 @@ def create_app(test_config=None):
             email=email,
             password_hash=generate_password_hash(password),
             role="System Admin",
+            is_active=True,
         ))
         db.session.commit()
         click.echo(f"Created System Admin account for {email}.")

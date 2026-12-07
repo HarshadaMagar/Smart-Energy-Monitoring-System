@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, vi, test, expect } from "vitest";
 import App from "./App";
+import DomesticDashboard from "../pages/DomesticDashboard";
 
 beforeEach(() => {
   window.history.replaceState({}, "", "/");
@@ -42,6 +43,106 @@ test("opens and switches authentication modals", async () => {
   expect(screen.getByRole("heading", { name: "Create account" })).toBeInTheDocument();
   expect(screen.getByText("User Type")).toBeInTheDocument();
   expect(screen.queryByRole("option", { name: "System Administrator" })).not.toBeInTheDocument();
+});
+
+test.each([
+  ["Domestic User", "Domestic", "Domestic dashboard"],
+  ["Enterprise User", "Enterprise", "Enterprise dashboard"],
+  ["System Administrator", "System Admin", "System Admin dashboard"],
+])("sign-in selects the %s role and opens its dashboard directly", async (label, role, dashboard) => {
+  const fetchMock = vi.fn(async (url) => {
+    const path = String(url);
+    if (path.endsWith("/api/auth/me")) {
+      return new Response(JSON.stringify({ error: "Authentication required" }), { status: 401 });
+    }
+    if (path.endsWith("/api/auth/login")) {
+      return new Response(JSON.stringify({ id: 1, name: "VoltWise User", role }), { status: 200 });
+    }
+    if (path.endsWith("/api/admin/settings")) {
+      return new Response(JSON.stringify({ hardware_poll_timeout: 1.5, hardware_endpoint_path: "/json" }), { status: 200 });
+    }
+    if (path.endsWith("/api/enterprise/overview")) {
+      return new Response(JSON.stringify({ buildings: [], limits: [], alerts: [] }), { status: 200 });
+    }
+    return new Response(JSON.stringify([]), { status: 200 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("heading", { name: /Monitor electricity/i });
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await user.type(screen.getByLabelText("Email"), "person@example.com");
+  await user.type(screen.getByLabelText("Password"), "securepass123");
+  await user.selectOptions(screen.getByLabelText("User Type"), role);
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+
+  if (role === "System Admin") {
+    expect(await screen.findByRole("heading", { name: dashboard })).toBeInTheDocument();
+  } else {
+    expect(await screen.findByText(dashboard)).toBeInTheDocument();
+  }
+  expect(screen.queryByText(/verification code|one-time password|email otp/i)).not.toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringMatching(/\/api\/auth\/login$/),
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ email: "person@example.com", password: "securepass123", role }),
+    }),
+  );
+});
+
+test("Domestic dashboard connects appliance 9 to the ESP32 and displays live readings", async () => {
+  const fetchMock = vi.fn(async (url, options = {}) => {
+    const path = String(url);
+    if (path.endsWith("/api/domestic/appliances")) {
+      return new Response(JSON.stringify([{
+        id: 9,
+        name: "PZEM-004T",
+        hardware_configured: false,
+        connected: false,
+      }]), { status: 200 });
+    }
+    if (path.endsWith("/api/domestic/appliances/9/summary")) {
+      return new Response(JSON.stringify({ today: 0, weekly: 0, monthly: 0, total: 0 }), { status: 200 });
+    }
+    if (path.endsWith("/api/domestic/appliances/9/connect")) {
+      return new Response(JSON.stringify({
+        id: 9,
+        name: "PZEM-004T",
+        hardware_configured: true,
+        connected: true,
+      }), { status: 200 });
+    }
+    if (path.endsWith("/api/domestic/appliances/9/readings")) {
+      return new Response(JSON.stringify({
+        voltage: 229.8,
+        current: 0.7,
+        power: 160.86,
+        energy: 3.42,
+        connected: true,
+      }), { status: 200 });
+    }
+    return new Response(JSON.stringify({}), { status: 200 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const user = userEvent.setup();
+  render(<DomesticDashboard user={{ name: "VoltWise User" }} onLogout={vi.fn()} />);
+
+  expect(await screen.findByRole("button", { name: "Connect ESP32" })).toBeInTheDocument();
+  expect(screen.getByText("Voltage").parentElement).toHaveTextContent("— V");
+  await user.click(screen.getByRole("button", { name: "Connect ESP32" }));
+
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringMatching(/\/api\/domestic\/appliances\/9\/connect$/),
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ hardware_ip: "192.168.4.1" }),
+    }),
+  ));
+  await waitFor(() => expect(screen.getByText("Voltage").parentElement).toHaveTextContent("229.80 V"));
+  expect(screen.getByText("Current").parentElement).toHaveTextContent("0.70 A");
+  expect(screen.getByText("Power").parentElement).toHaveTextContent("160.86 W");
+  expect(screen.getByText("Energy").parentElement).toHaveTextContent("3.42 kWh");
 });
 
 test("registration uses a fixed +91 prefix and accepts only ten contact digits", async () => {
@@ -285,7 +386,7 @@ test("contact form displays configurable links and sends messages to the backend
   );
 });
 
-test("renders Domestic hardware controls, zero readings, summaries, and one gauge", async () => {
+test("renders Domestic hardware controls, unavailable readings, summaries, and one gauge", async () => {
   vi.stubGlobal("fetch", vi.fn(async (url) => {
     if (String(url).endsWith("/api/auth/me")) {
       return new Response(JSON.stringify({ id: 1, name: "Home User", role: "Domestic" }), { status: 200 });
@@ -299,7 +400,7 @@ test("renders Domestic hardware controls, zero readings, summaries, and one gaug
   expect(screen.queryByLabelText(/hardware IP/i)).not.toBeInTheDocument();
   expect(screen.getByText("Voltage")).toBeInTheDocument();
   expect(screen.getByText("Today")).toBeInTheDocument();
-  expect(screen.getByRole("img", { name: /Appliance load 0\.0 watts/i })).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "Appliance load unavailable" })).toBeInTheDocument();
   expect(document.querySelectorAll(".speedometer")).toHaveLength(1);
   await user.click(screen.getByRole("button", { name: "Contact Us" }));
   expect(screen.getByRole("dialog", { name: "Contact Us" })).toBeInTheDocument();
@@ -473,7 +574,7 @@ test("renders the System Admin dashboard contract without exposing hardware IPs"
   expect(screen.getByRole("button", { name: "Save settings" })).toBeInTheDocument();
 });
 
-test("polls connected hardware and resets readings when a poll fails", async () => {
+test("polls connected hardware and marks readings unavailable when a poll fails", async () => {
   let readingCalls = 0;
   vi.stubGlobal("fetch", vi.fn(async (url) => {
     const path = String(url);
@@ -505,5 +606,6 @@ test("polls connected hardware and resets readings when a poll fails", async () 
   expect(screen.getByText("Kitchen appliance")).toBeInTheDocument();
   await waitFor(() => expect(readingCalls).toBeGreaterThanOrEqual(2), { timeout: 3500 });
   expect(await screen.findByText("Disconnected")).toBeInTheDocument();
-  expect(screen.getByRole("img", { name: /Appliance load 0\.0 watts/i })).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "Appliance load unavailable" })).toBeInTheDocument();
+  expect(screen.getByText("Voltage").parentElement).toHaveTextContent("— V");
 });

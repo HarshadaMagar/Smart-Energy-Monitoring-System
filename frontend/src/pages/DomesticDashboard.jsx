@@ -4,16 +4,21 @@ import SiteFooter from "../components/shared/SiteFooter";
 import { ZERO_READINGS } from "../features/dashboard/constants";
 import { api } from "../services/api";
 
+const ESP32_APPLIANCE_ID = 9;
+const ESP32_HARDWARE_IP = "192.168.4.1";
+
 function Speedometer({ power }) {
   const maximum = 3000;
-  const ratio = Math.min(Math.max(power / maximum, 0), 1);
+  const connected = Number.isFinite(power);
+  const displayedPower = connected ? power : 0;
+  const ratio = Math.min(Math.max(displayedPower / maximum, 0), 1);
   const angle = Math.PI * (1 - ratio);
   const needleX = 120 + 76 * Math.cos(angle);
   const needleY = 120 - 76 * Math.sin(angle);
 
   return (
     <div className="gauge-wrap">
-      <svg className="speedometer" viewBox="0 0 240 145" role="img" aria-label={`Appliance load ${power.toFixed(1)} watts`}>
+      <svg className="speedometer" viewBox="0 0 240 145" role="img" aria-label={connected ? `Appliance load ${power.toFixed(1)} watts` : "Appliance load unavailable"}>
         <path d="M 28 120 A 92 92 0 0 1 212 120" className="gauge-track" />
         <path
           d="M 28 120 A 92 92 0 0 1 212 120"
@@ -26,8 +31,10 @@ function Speedometer({ power }) {
         <text x="24" y="139" className="gauge-label">0 W</text>
         <text x="184" y="139" className="gauge-label">3 kW</text>
       </svg>
-      <strong title={`${power.toFixed(1)} W`}>{power.toFixed(1)} W</strong>
-      <span className="muted-copy">Live appliance load</span>
+      <strong title={connected ? `${power.toFixed(1)} W` : "Appliance load unavailable"}>
+        {connected ? `${power.toFixed(1)} W` : "—"}
+      </strong>
+      <span className="muted-copy">{connected ? "Live appliance load" : "Connect the ESP32 to view live load"}</span>
     </div>
   );
 }
@@ -40,6 +47,7 @@ export default function DomesticDashboard({ user, onLogout }) {
   const [summary, setSummary] = useState({ today: 0, weekly: 0, monthly: 0, total: 0 });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [connectingId, setConnectingId] = useState(null);
   const selected = appliances.find((item) => item.id === Number(selectedId));
   const connectedApplianceIds = appliances
     .filter((item) => item.connected)
@@ -51,7 +59,9 @@ export default function DomesticDashboard({ user, onLogout }) {
     try {
       return await api(`/api/domestic/appliances/${appliance.id}/connect`, {
         method: "POST",
-        body: "{}",
+        body: JSON.stringify(appliance.id === ESP32_APPLIANCE_ID
+          ? { hardware_ip: ESP32_HARDWARE_IP }
+          : {}),
       });
     } catch (connectError) {
       setError(`${appliance.name}: ${connectError.message}`);
@@ -146,6 +156,22 @@ export default function DomesticDashboard({ user, onLogout }) {
     }
   }
 
+  async function connectEsp32(appliance) {
+    setConnectingId(appliance.id);
+    setError("");
+    try {
+      const connected = await api(`/api/domestic/appliances/${appliance.id}/connect`, {
+        method: "POST",
+        body: JSON.stringify({ hardware_ip: ESP32_HARDWARE_IP }),
+      });
+      setAppliances((items) => items.map((item) => item.id === connected.id ? connected : item));
+    } catch (connectError) {
+      setError(`${appliance.name}: ${connectError.message}`);
+    } finally {
+      setConnectingId(null);
+    }
+  }
+
   return (
     <main className="dashboard" id="home">
       <DashboardNav onLogout={onLogout} />
@@ -165,21 +191,32 @@ export default function DomesticDashboard({ user, onLogout }) {
         <section className="appliance-status-list" aria-label="Appliances and connection status">
           <h2>Appliances</h2>
           {appliances.length ? appliances.map((item) => (
-            <button
-              className={`appliance-status-card ${item.id === selected?.id ? "is-selected" : ""}`}
-              type="button"
-              aria-pressed={item.id === selected?.id}
-              key={item.id}
-              onClick={() => {
-                setSelectedId(String(item.id));
-                setReadings(ZERO_READINGS);
-              }}
-            >
-              <span>{item.name}</span>
-              <span className={`connection-pill ${item.connected ? "is-connected" : ""}`}>
-                <i /> {item.connected ? "Connected" : "Disconnected"}
-              </span>
-            </button>
+            <div className="appliance-status-item" key={item.id}>
+              <button
+                className={`appliance-status-card ${item.id === selected?.id ? "is-selected" : ""}`}
+                type="button"
+                aria-pressed={item.id === selected?.id}
+                onClick={() => {
+                  setSelectedId(String(item.id));
+                  setReadings(ZERO_READINGS);
+                }}
+              >
+                <span>{item.name}</span>
+                <span className={`connection-pill ${item.connected ? "is-connected" : ""}`}>
+                  <i /> {item.connected ? "Connected" : "Disconnected"}
+                </span>
+              </button>
+              {item.id === ESP32_APPLIANCE_ID && !item.connected && (
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={connectingId === item.id}
+                  onClick={() => connectEsp32(item)}
+                >
+                  {connectingId === item.id ? "Connecting…" : "Connect ESP32"}
+                </button>
+              )}
+            </div>
           )) : <p className="muted-copy">Add an appliance to get started.</p>}
         </section>
 
@@ -191,7 +228,8 @@ export default function DomesticDashboard({ user, onLogout }) {
             ["Energy", readings.energy, "kWh"],
           ].map(([label, value, unit]) => (
             <article className="reading-card" key={label}>
-              <span>{label}</span><strong>{Number(value).toFixed(2)} <small>{unit}</small></strong>
+              <span>{label}</span>
+              <strong>{readings.connected ? Number(value).toFixed(2) : "—"} <small>{unit}</small></strong>
             </article>
           ))}
         </section>
@@ -213,7 +251,7 @@ export default function DomesticDashboard({ user, onLogout }) {
             </div>
           </div>
           <div className="gauge-card">
-            <Speedometer power={readings.connected ? Number(readings.power) : 0} />
+            <Speedometer power={readings.connected ? Number(readings.power) : null} />
           </div>
         </section>
       </div>

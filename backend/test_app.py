@@ -116,6 +116,43 @@ def test_register_login_and_role_route(client):
     assert login.get_json()["role"] == "Domestic"
 
 
+def test_system_admin_login_opens_protected_dashboard_without_email_code(client):
+    with client.application.app_context():
+        db.session.add(User(
+            name="System Admin",
+            email="admin@example.com",
+            password_hash=generate_password_hash("securepass123"),
+            role="System Admin",
+            is_active=True,
+            email_verified=False,
+        ))
+        db.session.commit()
+
+    login = client.post("/api/auth/login", json={
+        "email": "admin@example.com",
+        "password": "securepass123",
+        "role": "System Admin",
+    })
+    assert login.status_code == 200
+    assert login.get_json()["role"] == "System Admin"
+    assert client.get("/api/admin").status_code == 200
+    assert client.get("/api/admin/users").status_code == 200
+    assert client.get("/api/domestic").status_code == 403
+
+
+def test_login_rejects_selected_role_mismatch(client):
+    register(client, email="person@example.com")
+    client.post("/api/auth/logout")
+
+    response = client.post("/api/auth/login", json={
+        "email": "person@example.com",
+        "password": "securepass123",
+        "role": "System Admin",
+    })
+    assert response.status_code == 401
+    assert client.get("/api/admin").status_code == 401
+
+
 def test_email_code_endpoints_are_removed(client):
     for path in (
         "/api/auth/register/verify",
@@ -315,10 +352,10 @@ def create_appliance(client, name="Kitchen appliance"):
     return response.get_json()["id"]
 
 
-def connect_appliance(client, appliance_id, hardware_ip="192.168.1.50"):
+(client, appliance_id, hardware_ip="192.168.1.50"):
     return client.post(
         f"/api/domestic/appliances/{appliance_id}/connect",
-        json={"hardware_ip": hardware_ip},
+        json={"hardware_ip": hardwdef connect_applianceare_ip},
     )
 
 
@@ -758,4 +795,5 @@ def test_system_admin_can_be_created_by_operator_cli(client, monkeypatch):
     with client.application.app_context():
         admin = User.query.filter_by(email="admin@example.com").one()
         assert admin.role == "System Admin"
+        assert admin.is_active is True
         assert admin.password_hash != "securepass123"

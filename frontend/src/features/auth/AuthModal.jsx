@@ -71,7 +71,7 @@ export default function AuthModal({ mode, setMode, close, onAuth }) {
       } else if (mode === "login") {
         const user = await api("/api/auth/login", {
           method: "POST",
-          body: JSON.stringify({ email: form.email, password: form.password }),
+          body: JSON.stringify({ email: form.email, password: form.password, role: form.role }),
         });
         onAuth(user);
       } else {
@@ -151,6 +151,16 @@ export default function AuthModal({ mode, setMode, close, onAuth }) {
                 <label>
                   Password
                   <input name="password" type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} value={form.password} onChange={update} required minLength={mode === "register" ? 8 : undefined} />
+                </label>
+              )}
+              {mode === "login" && (
+                <label>
+                  User Type
+                  <select name="role" value={form.role} onChange={update}>
+                    <option value="Domestic">Domestic User</option>
+                    <option value="Enterprise">Enterprise User</option>
+                    <option value="System Admin">System Administrator</option>
+                  </select>
                 </label>
               )}
               {mode === "register" && (

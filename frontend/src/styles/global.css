@@ -92,7 +92,9 @@ button { cursor: pointer; }
 .dashboard-notice { color: #3F7D45; font-size: 12px; }
 .appliance-status-list { display: grid; gap: 8px; margin: 16px 0; }
 .appliance-status-list h2 { margin: 0 0 2px; color: #2B2118; font-size: 16px; }
+.appliance-status-item { display: flex; align-items: center; gap: 8px; }
 .appliance-status-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; border: 1px solid #D8B98A; border-radius: 10px; padding: 8px 12px; background: #FFF9ED; color: #2B2118; text-align: left; font-size: 12px; }
+.appliance-status-item .appliance-status-card { flex: 1; }
 .appliance-status-card:hover, .appliance-status-card.is-selected { border-color: #89613A; background: #F3E8D3; }
 .enterprise-forms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .compact-form { padding: 14px; display: grid; align-content: start; gap: 9px; }

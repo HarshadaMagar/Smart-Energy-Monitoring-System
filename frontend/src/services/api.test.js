@@ -7,7 +7,7 @@ afterEach(() => {
 
 test("sends credentialed API requests to the configured backend base", async () => {
   const configuredBase = (
-    import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:5000"
+    import.meta.env.VITE_API_BASE_URL || "http://localhost:5000"
   ).replace(/\/+$/, "");
   const fetchMock = vi.fn(async () => new Response(JSON.stringify({ status: "ok" }), { status: 200 }));
   vi.stubGlobal("fetch", fetchMock);
