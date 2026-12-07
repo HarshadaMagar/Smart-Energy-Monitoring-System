@@ -11,27 +11,68 @@ specification, plans, and reports are kept together in the single
 
 ```text
 AGENT_MD_v1/                  Project specification, plans, and reports
-backend/                      Flask API and tests
+backend/
+  app.py                      Flask app factory, database models, API routes,
+                              validation, hardware polling, and admin CLI
+  test_app.py                 Backend API and model tests
+  requirements.txt            Python dependencies
 frontend/
   src/
-    app/                      App shell, session and route selection, tests
-    components/shared/         Shared brand, navigation, and footer
+    app/
+      App.jsx                 Session check, auth modal state, and dashboard selection
+      App.test.jsx            Frontend application tests
+    components/shared/
+      DashboardNav.jsx        Shared dashboard sign-out navigation
+      SiteFooter.jsx          Shared footer and contact form entry point
+      VoltWiseLogo.jsx        Reusable VoltWise logo
     features/
-      auth/                   Sign-in, registration, and password recovery UI
-      contact/                Contact form
-      dashboard/              Shared dashboard data
+      auth/AuthModal.jsx      Sign-in, registration, and password reset UI
+      contact/ContactSection.jsx
+                              Contact Us form
+      dashboard/constants.js  Shared dashboard reading defaults
     pages/
-      home/                   Landing-page illustration
-      *Dashboard.jsx          Domestic, Enterprise, Admin, and dashboard selector
-      LandingPage.jsx         Homepage
-    services/                 Flask API client
-    styles/                   Global stylesheets
-    main.jsx                  Frontend entry point
+      LandingPage.jsx         Landing/home page
+      DomesticDashboard.jsx   Domestic user dashboard and appliance monitoring
+      EnterpriseDashboard.jsx Enterprise buildings, rooms, limits, and alerts
+      AdminDashboard.jsx      System administration dashboard
+      DashboardPage.jsx       Selects a dashboard based on the user's role
+      home/HouseEnergyIllustration.jsx
+                              Landing page illustration
+    services/api.js           Shared Flask API client
+    styles/global.css         Global styles
+    main.jsx                  React entry point
   index.html
   package.json
 database.sql                  MySQL schema
 README.md                     Setup and usage instructions
 ```
+
+### Backend code map
+
+The backend is currently implemented in `backend/app.py`, rather than the
+separate `app/config.py`, `app/models/`, `app/routes/`, and `app/services/`
+modules in some proposed layouts. That file defines the SQLAlchemy models,
+creates/configures the Flask application, and registers the auth, contact,
+domestic, enterprise, and admin API endpoints. It also contains shared
+validation, energy-summary, and hardware-polling logic. `backend/test_app.py`
+tests that API and its models.
+
+### Frontend page map
+
+- `frontend/src/pages/LandingPage.jsx` contains the public landing page.
+- `frontend/src/pages/DomesticDashboard.jsx` contains the domestic dashboard,
+  appliance controls, readings, and energy summary.
+- `frontend/src/pages/EnterpriseDashboard.jsx` contains the enterprise
+  dashboard for buildings, rooms, appliances, consumption limits, and alerts.
+- `frontend/src/pages/AdminDashboard.jsx` contains the system-admin page for
+  account management and settings.
+- `frontend/src/pages/DashboardPage.jsx` chooses the correct dashboard for the
+  signed-in user's role.
+- `frontend/src/app/App.jsx` checks the current session, handles sign-in and
+  sign-out, and switches between the landing page and dashboard.
+- `frontend/src/features/auth/AuthModal.jsx` contains sign-in, registration,
+  and password-recovery forms; `frontend/src/features/contact/ContactSection.jsx`
+  contains the Contact Us form.
 
 ## Prerequisites
 
