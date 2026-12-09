@@ -352,10 +352,10 @@ def create_appliance(client, name="Kitchen appliance"):
     return response.get_json()["id"]
 
 
-(client, appliance_id, hardware_ip="192.168.1.50"):
+def connect_appliance(client, appliance_id, hardware_ip="192.168.1.50"):
     return client.post(
         f"/api/domestic/appliances/{appliance_id}/connect",
-        json={"hardware_ip": hardwdef connect_applianceare_ip},
+        json={"hardware_ip": hardware_ip},
     )
 
 
