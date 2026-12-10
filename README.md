@@ -1,6 +1,6 @@
 # VoltWise
 
-VoltWise is a local React and Flask appliance-energy monitoring prototype.
+VoltWise is a local React and Flask smart appliance-energy monitoring prototype.
 
 ## Project structure
 
