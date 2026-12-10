@@ -78,7 +78,7 @@ tests that API and its models.
 
 - Python 3.12+
 - Node.js 20+
-- MySQL 8+ for the database target, or SQLite for a zero-install localhost run
+- MySQL 8+ for the database target, or SQLite for a zero-install localhost run 
 
 ## Quick start
 
