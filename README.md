@@ -1,13 +1,13 @@
 # VoltWise
 
-VoltWise is a local React and Flask smart appliance-energy monitoring prototype.
+VoltWise is a local React and Flask smart appliance-energy monitoring prototype. 
 
 ## Project structure
 
 This repository root is the single project root. Run the backend and frontend
 commands from its `backend/` and `frontend/` directories respectively. Project
 specification, plans, and reports are kept together in the single
-`AGENT_MD_v1/` directory.
+`AGENT_MD_v1/` directory. 
 
 ```text
 AGENT_MD_v1/                  Project specification, plans, and reports
