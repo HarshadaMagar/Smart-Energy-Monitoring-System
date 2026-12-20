@@ -67,9 +67,9 @@ tests that API and its models.
 - `frontend/src/pages/AdminDashboard.jsx` contains the system-admin page for
   account management and settings.
 - `frontend/src/pages/DashboardPage.jsx` chooses the correct dashboard for the
-  signed-in user's role.
+  signed-in user's role. 
 - `frontend/src/app/App.jsx` checks the current session, handles sign-in and
-  sign-out, and switches between the landing page and dashboard.
+  sign-out, and switches between the landing page and dashboard. 
 - `frontend/src/features/auth/AuthModal.jsx` contains sign-in, registration,
   and password-recovery forms; `frontend/src/features/contact/ContactSection.jsx`
   contains the Contact Us form.
